@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
 PackageIdentifier: LeandroCannizzaro.LiveClaude
 PackageVersion: "{VERSION}"
 PackageLocale: en-US
@@ -10,23 +10,22 @@ PackageUrl: https://github.com/LeandroCannizzaro/LiveClaude
 License: MIT
 LicenseUrl: https://github.com/LeandroCannizzaro/LiveClaude/blob/main/LICENSE
 Copyright: Copyright (c) Leandro Cannizzaro
-ShortDescription: Supervisor and desktop app that keeps Claude Code Remote Control servers running on Windows.
+ShortDescription: Supervisor and desktop app that keeps Claude Code Remote Control and Cursor My Machines workers running.
 Description: |-
-  LiveClaude runs one 'claude remote-control' server per project directory and keeps it alive: it
-  restarts a server after a crash with exponential backoff, at logon and after a reboot, hosted
-  either as a Windows scheduled task or as a Windows service.
+  LiveClaude keeps Claude Code Remote Control servers and Cursor My Machines workers alive on
+  this machine. It runs one long-lived process per session and restarts it after a crash, at
+  sign-in, and after a reboot, as a Windows scheduled task or a Windows service.
 
-  The desktop app creates, edits and removes sessions with their full parameter set (spawn mode,
-  permission mode, capacity, worktrees, reattach), shows live state and logs, and embeds a real
-  pseudo console so the one-time flows that need a terminal - workspace trust, the Remote Control
-  confirmation, signing in - happen inside the app. You can also attach to a running server and
-  type into it.
+  The desktop app creates, edits and removes sessions, shows live state and logs, and embeds a
+  real pseudo console so workspace trust, the Remote Control confirmation and signing in happen
+  inside the app. You can also attach to a running process and type into it.
 
-  Written entirely in C# (.NET 10, WPF). Not affiliated with Anthropic.
+  Written in C# on .NET 10. Not affiliated with Anthropic or Cursor.
 Moniker: liveclaude
 Tags:
   - claude
   - claude-code
+  - cursor
   - remote-control
   - supervisor
   - windows-service
@@ -36,4 +35,4 @@ Documentations:
   - DocumentLabel: Product page
     DocumentUrl: https://leandrocannizzaro.github.io/LiveClaude/
 ManifestType: defaultLocale
-ManifestVersion: 1.6.0
+ManifestVersion: 1.12.0
