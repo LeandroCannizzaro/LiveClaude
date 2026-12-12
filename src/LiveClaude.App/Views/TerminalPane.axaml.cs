@@ -84,7 +84,8 @@ public partial class TerminalPane : UserControl
     }
 
     /// <summary>Runs a CLI locally in this window: trust, login, and confirmation flows.</summary>
-    public async void StartLocal(string directory, string[] arguments, string? executablePath = null)
+    public async void StartLocal(string directory, string[] arguments, string? executablePath = null,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
         await DetachAsync();
         StopLocal();
@@ -109,7 +110,7 @@ public partial class TerminalPane : UserControl
 
         _local = new LocalTerminalSession(Terminal);
         _local.Exited += _ => Dispatcher.UIThread.Post(() => StatusText.Text = "Local process exited.");
-        _local.Start(path, arguments, directory);
+        _local.Start(path, arguments, directory, environment);
 
         StatusText.Text = arguments.Length == 0
             ? $"Running the CLI in {directory} — accept the trust prompt, then type /exit."

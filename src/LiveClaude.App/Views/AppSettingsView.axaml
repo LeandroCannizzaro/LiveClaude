@@ -88,8 +88,6 @@
                   <TextBox Text="{Binding ClaudePath}" />
                   <CheckBox Content="Track which environment each Claude server registers (needs Anthropic API)"
                             IsChecked="{Binding TrackEnvironments}" Margin="0,12,0,0" />
-                  <CheckBox Content="Offer sign-in when Claude credentials are missing or expired"
-                            IsChecked="{Binding ClaudeOfferLoginWhenRequired}" Margin="0,8,0,0" />
                   <Button Content="Sign in with Claude Code…" HorizontalAlignment="Left" Margin="0,12,0,0"
                           Click="OnSignInClaude" />
                 </StackPanel>
@@ -132,8 +130,6 @@
                   <TextBox Text="{Binding CursorAuthTokenFile}" />
                   <CheckBox Content="Auto-patch Windows better-sqlite3 before starting a worker"
                             IsChecked="{Binding CursorAutoPatchWindowsSqlite}" Margin="0,10,0,0" />
-                  <CheckBox Content="Offer sign-in when Cursor reports login is required"
-                            IsChecked="{Binding CursorOfferLoginWhenRequired}" Margin="0,6,0,0" />
                   <Button Content="Sign in with Cursor…" HorizontalAlignment="Left" Margin="0,10,0,0"
                           Click="OnSignInCursor" />
                 </StackPanel>
@@ -170,8 +166,6 @@
                              Text="Google Antigravity CLI (`agy --remote-control`). Uses the OS keyring or interactive OAuth sign-in." />
                   <TextBlock Text="Path (leave empty to auto-detect)" Classes="field" />
                   <TextBox Text="{Binding AntigravityPath}" />
-                  <CheckBox Content="Offer sign-in when Antigravity reports login is required"
-                            IsChecked="{Binding AntigravityOfferLoginWhenRequired}" Margin="0,12,0,0" />
                   <Button Content="Sign in with Antigravity…" HorizontalAlignment="Left" Margin="0,12,0,0"
                           Click="OnSignInAntigravity" />
                 </StackPanel>
@@ -190,6 +184,48 @@
                             </TextBlock>
                           </StackPanel>
                           <Button Grid.Column="1" Content="Use" Click="OnUseAntigravityInstall" Tag="{Binding Path}" Classes="small" Margin="0" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Grid>
+            </Border>
+          </TabItem>
+          <TabItem Header="OpenAI Codex">
+            <Border Classes="card" Margin="0,10,0,0" VerticalAlignment="Top">
+              <Grid ColumnDefinitions="*,16,*">
+                <StackPanel Grid.Column="0">
+                  <TextBlock Text="Codex CLI" FontSize="15" FontWeight="SemiBold" />
+                  <TextBlock Text="Executable path (leave empty to auto-detect)" Classes="field" />
+                  <TextBox Text="{Binding CodexPath}" />
+                  <CheckBox Content="Use device-code sign-in" IsChecked="{Binding CodexDeviceLogin}" />
+                  <Button Content="Sign in to Codex CLI…" Click="OnSignInCodex" HorizontalAlignment="Left" />
+                  <StackPanel IsVisible="{Binding SupportsCodexMobileHost}" Margin="0,12,0,0">
+                    <TextBlock Text="ChatGPT mobile" FontWeight="SemiBold" />
+                    <TextBlock Text="In ChatGPT desktop, go to Settings → Connections → Control this Mac or PC. Use the same account and workspace on both devices. Verify pairing in ChatGPT."
+                               TextWrapping="Wrap" />
+                    <WrapPanel>
+                      <Button Content="Open ChatGPT desktop" Click="OnOpenChatGptDesktop" />
+                      <Button Content="Open pairing guide" Click="OnCodexMobileGuide" />
+                    </WrapPanel>
+                  </StackPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="Detected Codex installations" Classes="field" />
+                  <ItemsControl ItemsSource="{Binding DetectedCodexInstalls}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+                          <StackPanel>
+                            <TextBlock Text="{Binding Path}" Classes="mono" TextWrapping="Wrap" />
+                            <TextBlock Classes="mono" FontSize="11">
+                              <Run Text="{Binding Version}" />
+                              <Run Text=" — " />
+                              <Run Text="{Binding Source}" />
+                            </TextBlock>
+                          </StackPanel>
+                          <Button Grid.Column="1" Content="Use" Click="OnUseCodexInstall" Tag="{Binding Path}" Classes="small" />
                         </Grid>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>

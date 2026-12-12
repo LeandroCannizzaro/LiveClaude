@@ -57,41 +57,4 @@ public sealed class InteractiveLoginHost
         _openTerminal(plan.WorkingDirectory, plan.Arguments.ToArray(), plan.ExecutablePath);
         return true;
     }
-
-    /// <summary>
-    /// Asks once per product that should be offered login (CLI present, signed out/expired).
-    /// </summary>
-    public async Task OfferPendingLoginsAsync(IEnumerable<string>? productIds = null)
-    {
-        var config = _config();
-        var ids = productIds?.ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var product in LoginCapableProducts)
-        {
-            if (ids is { Count: > 0 } && !ids.Contains(product.Id))
-                continue;
-
-            var auth = product.AsAuth()!;
-            if (!auth.ShouldOfferLogin(config))
-                continue;
-
-            if (product.ResolveExecutable(config) is null)
-                continue;
-
-            var state = auth.GetAuthState(config);
-            if (state.Status is not (AgentAuthStatus.SignedOut or AgentAuthStatus.Expired))
-                continue;
-
-            var detail = string.IsNullOrWhiteSpace(state.UserMessage)
-                ? $"{product.DisplayName} is not signed in on this machine."
-                : state.UserMessage;
-
-            var yes = await Dialogs.ConfirmAsync(
-                $"{detail}{Environment.NewLine}{Environment.NewLine}Sign in now in the embedded terminal?",
-                $"Sign in — {product.DisplayName}");
-
-            if (yes)
-                await StartLoginAsync(product.Id);
-        }
-    }
 }

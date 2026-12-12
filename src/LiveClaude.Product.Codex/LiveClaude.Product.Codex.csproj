@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(BaseTargetFramework)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\LiveClaude.Abstractions\LiveClaude.Abstractions.csproj" />
+    <ProjectReference Include="..\LiveClaude.Core\LiveClaude.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -93,6 +93,7 @@ public sealed class SessionConfig
     // --- Antigravity Remote Control options (used when ProductId == antigravity) ---
 
     public AntigravitySessionOptions Antigravity { get; set; } = new();
+    public CodexSessionOptions Codex { get; set; } = new();
 
     /// <summary>Raw extra arguments appended verbatim.</summary>
     public string ExtraArgs { get; set; } = "";
@@ -106,6 +107,7 @@ public sealed class SessionConfig
         clone.Environment = new Dictionary<string, string>(Environment, StringComparer.OrdinalIgnoreCase);
         clone.Cursor = Cursor.Clone();
         clone.Antigravity = Antigravity.Clone();
+        clone.Codex = Codex.Clone();
         return clone;
     }
 

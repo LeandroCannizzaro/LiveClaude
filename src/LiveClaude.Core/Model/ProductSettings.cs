@@ -6,12 +6,14 @@ public sealed class ProductsConfig
     public ClaudeProductSettings Claude { get; set; } = new();
     public CursorProductSettings Cursor { get; set; } = new();
     public AntigravityProductSettings Antigravity { get; set; } = new();
+    public CodexProductSettings Codex { get; set; } = new();
 
     public ProductsConfig Clone() => new()
     {
         Claude = Claude.Clone(),
         Cursor = Cursor.Clone(),
-        Antigravity = Antigravity.Clone()
+        Antigravity = Antigravity.Clone(),
+        Codex = Codex.Clone()
     };
 }
 
@@ -26,16 +28,11 @@ public sealed class ClaudeProductSettings
     /// </summary>
     public bool TrackEnvironments { get; set; } = true;
 
-    /// <summary>
-    /// When true, the UI may offer interactive sign-in if Claude credentials are missing or expired.
-    /// </summary>
-    public bool OfferLoginWhenRequired { get; set; } = true;
-
     public ClaudeProductSettings Clone() => new()
     {
         Path = Path,
-        TrackEnvironments = TrackEnvironments,
-        OfferLoginWhenRequired = OfferLoginWhenRequired
+        TrackEnvironments = TrackEnvironments
+
     };
 }
 
@@ -61,21 +58,14 @@ public sealed class CursorProductSettings
     /// </summary>
     public bool AutoPatchWindowsSqlite { get; set; } = true;
 
-    /// <summary>
-    /// When true, the UI may offer interactive <c>agent login</c> when no API key / token is configured
-    /// and the product reports a sign-in is required (e.g. NeedsAttention). Startup offers stay off
-    /// while <see cref="PreferExistingLogin"/> is set, because there is no local probe for that session.
-    /// </summary>
-    public bool OfferLoginWhenRequired { get; set; } = true;
-
     public CursorProductSettings Clone() => new()
     {
         Path = Path,
         ApiKeyPath = ApiKeyPath,
         AuthTokenFile = AuthTokenFile,
         PreferExistingLogin = PreferExistingLogin,
-        AutoPatchWindowsSqlite = AutoPatchWindowsSqlite,
-        OfferLoginWhenRequired = OfferLoginWhenRequired
+        AutoPatchWindowsSqlite = AutoPatchWindowsSqlite
+
     };
 }
 
@@ -120,15 +110,10 @@ public sealed class AntigravityProductSettings
     /// <summary>Explicit path to the Antigravity <c>agy</c> CLI. When null the locator discovers it.</summary>
     public string? Path { get; set; }
 
-    /// <summary>
-    /// When true, the UI may offer interactive sign-in when Antigravity reports login is required.
-    /// </summary>
-    public bool OfferLoginWhenRequired { get; set; } = true;
-
     public AntigravityProductSettings Clone() => new()
     {
-        Path = Path,
-        OfferLoginWhenRequired = OfferLoginWhenRequired
+        Path = Path
+
     };
 }
 

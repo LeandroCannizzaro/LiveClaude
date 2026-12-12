@@ -98,18 +98,6 @@ public class AgentAuthTests
         Assert.Equal(AgentAuthStatus.Unknown, state.Status);
     }
 
-    [Fact]
-    public void ShouldOfferLoginFollowsProductSettings()
-    {
-        var claude = new ClaudeAgentProduct();
-        var cursor = new CursorAgentProduct();
-
-        Assert.True(claude.ShouldOfferLogin(new AppConfig { Products = { Claude = { OfferLoginWhenRequired = true } } }));
-        Assert.False(claude.ShouldOfferLogin(new AppConfig { Products = { Claude = { OfferLoginWhenRequired = false } } }));
-        Assert.True(cursor.ShouldOfferLogin(new AppConfig { Products = { Cursor = { OfferLoginWhenRequired = true } } }));
-        Assert.False(cursor.ShouldOfferLogin(new AppConfig { Products = { Cursor = { OfferLoginWhenRequired = false } } }));
-    }
-
     private static string CreateTempExecutable(string prefix)
     {
         // Locators only require the file to exist (and be "executable" per platform checks).

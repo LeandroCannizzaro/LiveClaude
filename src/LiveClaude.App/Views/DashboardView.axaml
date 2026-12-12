@@ -74,7 +74,7 @@
                             IsVisible="{Binding NeedsSignIn}"
                             Command="{Binding $parent[UserControl].DataContext.SignInCommand}"
                             CommandParameter="{Binding}" />
-                    <Button Content="Terminal" Click="OnAttachTerminal" Tag="{Binding Id}" />
+                    <Button Content="Terminal" Click="OnAttachTerminal" Tag="{Binding Id}" IsVisible="{Binding CanAttachServerTerminal}" />
                     <Button Content="Edit" Margin="0"
                             Command="{Binding $parent[UserControl].DataContext.EditSessionCommand}"
                             CommandParameter="{Binding}" />

@@ -29,18 +29,45 @@ public partial class SessionsView : UserControl
         Editor.RefreshPreview();
     }
 
+    private void OnDuplicateCodex(object? sender, RoutedEventArgs e)
+    {
+        if (Editor is { IsCodexProduct: true } editor)
+            editor.DuplicateCodex((DataContext as ShellViewModel)?.Instances
+                .Select(instance => instance.Config?.Codex.Port).OfType<int>() ?? []);
+    }
+
     private void OnUpdatePreview(object? sender, RoutedEventArgs e) => Editor?.RefreshPreview();
 
     /// <summary>
-    /// Claude Code asks for workspace trust the first time it runs in a directory, and that prompt
-    /// only appears in a real terminal — so run it in the embedded one.
+    /// Starts the interactive client so the user can answer its project trust prompt.
     /// </summary>
     private async void OnTrustDirectory(object? sender, RoutedEventArgs e)
     {
-        if (Editor is null || !await ValidateDirectoryAsync(Editor.Directory))
+        if (DataContext is not ShellViewModel shell)
             return;
 
-        MainWindow.Current?.OpenInteractiveTerminal(Editor.Directory);
+        var session = shell.Editor.ToConfig();
+        if (!await ValidateDirectoryAsync(session.Directory))
+            return;
+
+        if (session.ProductId != ProductIds.Codex)
+        {
+            MainWindow.Current?.OpenInteractiveTerminal(session.Directory);
+            return;
+        }
+
+        var executable = ProductHost.TryGet(ProductIds.Codex)?.ResolveExecutable(shell.Config);
+        if (string.IsNullOrWhiteSpace(executable))
+        {
+            await Dialogs.ShowWarningAsync("Codex CLI not found. Set its path in Settings → Products.");
+            return;
+        }
+
+        // Project trust is stored in the user's Codex home. Use the same override as the server.
+        var environment = session.Environment.TryGetValue("CODEX_HOME", out var codexHome)
+            ? new Dictionary<string, string> { ["CODEX_HOME"] = codexHome }
+            : null;
+        MainWindow.Current?.OpenInteractiveTerminal(session.Directory, [], executable, environment);
     }
 
     /// <summary>Runs the configured launch once, interactively (trust / login / confirmation).</summary>

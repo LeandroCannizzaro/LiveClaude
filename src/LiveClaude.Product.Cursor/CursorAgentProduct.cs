@@ -103,9 +103,6 @@ public sealed class CursorAgentProduct : IAgentProduct, IAgentAuth
             "Cursor Agent is not signed in. Run interactive login or set an API key / auth token file.");
     }
 
-    public bool ShouldOfferLogin(AppConfig appConfig) =>
-        appConfig.Products.Cursor.OfferLoginWhenRequired;
-
     public LaunchPlan? BuildLoginLaunch(AppConfig appConfig, string workingDirectory)
     {
         var executable = ResolveExecutable(appConfig);

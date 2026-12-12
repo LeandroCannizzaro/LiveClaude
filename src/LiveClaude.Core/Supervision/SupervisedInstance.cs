@@ -285,6 +285,26 @@ public sealed class SupervisedInstance : IAsyncDisposable
             {
                 exitCode = await RunOnceAsync(ct).ConfigureAwait(false);
             }
+            catch (ProductStartException ex)
+            {
+                if (ex.Signal == OutputSignal.None)
+                {
+                    SetFailed(ex.Message);
+                }
+                else
+                {
+                    lock (_gate)
+                    {
+                        _stateValue = InstanceState.NeedsAttention;
+                        _attentionSignal = ex.Signal;
+                        _attentionReason = ex.Message;
+                    }
+
+                    Notify();
+                }
+
+                return;
+            }
             catch (OperationCanceledException)
             {
                 break;
@@ -394,20 +414,25 @@ public sealed class SupervisedInstance : IAsyncDisposable
 
         Notify();
 
+        using var runCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var runToken = runCts.Token;
         if (product.SupportsEnvironments && appConfig.TrackEnvironments &&
             Interlocked.Exchange(ref _environmentLookupStarted, 1) == 0)
         {
             var startedUtc = DateTimeOffset.UtcNow;
-            _ = Task.Run(() => ResolveEnvironmentAsync(startedUtc, ct), CancellationToken.None);
+            _ = Task.Run(() => ResolveEnvironmentAsync(startedUtc, runToken), CancellationToken.None);
         }
 
         if (product.SupportsWorktrees)
-            _ = Task.Run(() => WatchWorktreesAsync(ct), CancellationToken.None);
+            _ = Task.Run(() => WatchWorktreesAsync(runToken), CancellationToken.None);
 
         var reader = Task.Run(() => PumpOutputAsync(pty), CancellationToken.None);
 
         try
         {
+            if (product is IProductReadiness readiness && readiness.UsesReadinessProbe(config))
+                await VerifyReadinessAsync(readiness, config, pty, ct).ConfigureAwait(false);
+
             var exitCode = await pty.Exited.WaitAsync(ct).ConfigureAwait(false);
             await reader.WaitAsync(TimeSpan.FromSeconds(3), CancellationToken.None).ConfigureAwait(false);
             return exitCode;
@@ -419,10 +444,20 @@ public sealed class SupervisedInstance : IAsyncDisposable
         }
         catch (TimeoutException)
         {
-            return pty.HasExited ? await pty.Exited.ConfigureAwait(false) : -1;
+            if (pty.HasExited)
+                return await pty.Exited.ConfigureAwait(false);
+
+            await ShutdownAsync(pty).ConfigureAwait(false);
+            throw;
+        }
+        catch (ProductStartException)
+        {
+            await ShutdownAsync(pty).ConfigureAwait(false);
+            throw;
         }
         finally
         {
+            await runCts.CancelAsync().ConfigureAwait(false);
             lock (_gate)
             {
                 _pty = null;
@@ -430,6 +465,34 @@ public sealed class SupervisedInstance : IAsyncDisposable
 
             pty.Dispose();
         }
+    }
+
+    private async Task VerifyReadinessAsync(IProductReadiness readiness, SessionConfig config, IPtyProcess pty, CancellationToken ct)
+    {
+        using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var probe = readiness.WaitUntilReadyAsync(config, probeCts.Token);
+        if (await Task.WhenAny(probe, pty.Exited).ConfigureAwait(false) == pty.Exited)
+        {
+            await probeCts.CancelAsync().ConfigureAwait(false);
+            try
+            {
+                await probe.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // The process exited before the endpoint was available.
+            }
+
+            return;
+        }
+
+        await probe.ConfigureAwait(false);
+        if (pty.HasExited)
+            return;
+
+        lock (_gate)
+            _stateValue = InstanceState.Running;
+        Notify();
     }
 
     /// <summary>
@@ -624,15 +687,17 @@ public sealed class SupervisedInstance : IAsyncDisposable
 
     private void HandleChunk(string chunk)
     {
-        Output?.Invoke(Id, chunk);
-
         var stateChanged = false;
 
-        lock (_gate)
+        if (_interpreter.AllowRawTerminalOutput)
         {
-            _recentOutput.Append(chunk);
-            if (_recentOutput.Length > 64 * 1024)
-                _recentOutput.Remove(0, _recentOutput.Length - 64 * 1024);
+            Output?.Invoke(Id, chunk);
+            lock (_gate)
+            {
+                _recentOutput.Append(chunk);
+                if (_recentOutput.Length > 64 * 1024)
+                    _recentOutput.Remove(0, _recentOutput.Length - 64 * 1024);
+            }
         }
 
         foreach (var line in _interpreter.ToLogLines(chunk))
@@ -746,7 +811,11 @@ public sealed class SupervisedInstance : IAsyncDisposable
         a.SessionNamePrefix != b.SessionNamePrefix ||
         a.ExtraArgs != b.ExtraArgs ||
         a.Enabled != b.Enabled ||
-        !CursorOptionsEqual(a.Cursor, b.Cursor);
+        !CursorOptionsEqual(a.Cursor, b.Cursor) ||
+        (b.ProductId == ProductIds.Codex &&
+         (!a.Codex.HasSameServerOptions(b.Codex) ||
+          a.Environment.Count != b.Environment.Count ||
+          a.Environment.Any(pair => !b.Environment.TryGetValue(pair.Key, out var value) || value != pair.Value)));
 
     private static bool CursorOptionsEqual(CursorSessionOptions a, CursorSessionOptions b) =>
         a.Verbose == b.Verbose &&

@@ -17,6 +17,7 @@
     <ProjectReference Include="..\..\src\LiveClaude.Core\LiveClaude.Core.csproj" />
     <ProjectReference Include="..\..\src\LiveClaude.Product.Antigravity\LiveClaude.Product.Antigravity.csproj" />
     <ProjectReference Include="..\..\src\LiveClaude.Product.Claude\LiveClaude.Product.Claude.csproj" />
+    <ProjectReference Include="..\..\src\LiveClaude.Product.Codex\LiveClaude.Product.Codex.csproj" />
     <ProjectReference Include="..\..\src\LiveClaude.Product.Cursor\LiveClaude.Product.Cursor.csproj" />
     <ProjectReference Include="..\..\src\LiveClaude.Vt\LiveClaude.Vt.csproj" />
   </ItemGroup>

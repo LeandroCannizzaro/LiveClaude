@@ -7,6 +7,7 @@ namespace LiveClaude.App.ViewModels;
 /// <summary>Editable form over a <see cref="SessionConfig"/>, with product-specific panels.</summary>
 public sealed class SessionEditorViewModel : ObservableObject
 {
+    private readonly Func<AppConfig>? _appConfig;
     private string _id = "";
     private string _productId = ProductIds.Claude;
     private string _name = "";
@@ -41,6 +42,8 @@ public sealed class SessionEditorViewModel : ObservableObject
     private bool _antigravityContinuePrevious = true;
     private string _antigravityConversationId = "";
     private bool _isNew = true;
+
+    public SessionEditorViewModel(Func<AppConfig>? appConfig = null) => _appConfig = appConfig;
 
     public static IReadOnlyList<SpawnMode> SpawnModes { get; } = Enum.GetValues<SpawnMode>();
 
@@ -86,8 +89,13 @@ public sealed class SessionEditorViewModel : ObservableObject
                 return;
             OnPropertyChanged(nameof(SelectedProduct));
             OnPropertyChanged(nameof(IsClaudeProduct));
+            OnPropertyChanged(nameof(CanTrustDirectory));
             OnPropertyChanged(nameof(IsCursorProduct));
             OnPropertyChanged(nameof(IsAntigravityProduct));
+            OnPropertyChanged(nameof(IsCodexProduct));
+            OnPropertyChanged(nameof(ShowCodexCliConnection));
+            OnPropertyChanged(nameof(ShowCodexNativeConnection));
+            OnPropertyChanged(nameof(ShowInteractiveServer));
             OnPropertyChanged(nameof(ProductHelpText));
             OnPropertyChanged(nameof(NameLabel));
             OnPropertyChanged(nameof(DirectoryLabel));
@@ -107,6 +115,7 @@ public sealed class SessionEditorViewModel : ObservableObject
     public string ProductHelpText => ProductId.ToLowerInvariant() switch
     {
         ProductIds.Cursor => "Cursor My Machines: one LiveClaude session is one long-lived worker. Name becomes --name; the project directory is the first --worker-dir.",
+        ProductIds.Codex => "Choose native Codex Remote Control for the official clients or the CLI preview for a terminal client.",
         ProductIds.Antigravity => "Antigravity Remote Control: runs `agy --remote-control` in the project directory and connects it to antigravity.google.",
         _ => "These map one-to-one onto the flags of claude remote-control. The command preview at the bottom shows exactly what the supervisor will run."
     };
@@ -309,6 +318,87 @@ public sealed class SessionEditorViewModel : ObservableObject
         set { if (SetProperty(ref _antigravityConversationId, value)) OnPropertyChanged(nameof(CommandPreview)); }
     }
 
+    public bool IsCodexProduct => ProductId == ProductIds.Codex;
+    public bool CanTrustDirectory => IsClaudeProduct || IsCodexProduct;
+    public bool ShowInteractiveServer => !IsCodexProduct;
+
+    public static IReadOnlyList<string> CodexEfforts { get; } = ["", "minimal", "low", "medium", "high", "xhigh", "max"];
+    public static IReadOnlyList<string> CodexSandboxes { get; } = ["", "read-only", "workspace-write"];
+    public static IReadOnlyList<string> CodexApprovalPolicies { get; } = ["", "untrusted", "on-request", "never"];
+
+    private CodexSessionOptions _codex = new();
+    private Dictionary<string, string> _environment = new(StringComparer.OrdinalIgnoreCase);
+    private string _codexExtraDirectories = "";
+
+    public string CodexExtraDirectories
+    {
+        get => _codexExtraDirectories;
+        set
+        {
+            if (SetProperty(ref _codexExtraDirectories, value))
+                RefreshPreview();
+        }
+    }
+
+    public CodexSessionOptions Codex
+    {
+        get => _codex;
+        private set
+        {
+            if (SetProperty(ref _codex, value))
+                NotifyCodexConnectionMode();
+        }
+    }
+
+    public bool UseNativeCodexRemoteControl
+    {
+        get => Codex.UseNativeRemoteControl;
+        set
+        {
+            if (Codex.UseNativeRemoteControl == value)
+                return;
+
+            Codex.UseNativeRemoteControl = value;
+            NotifyCodexConnectionMode();
+        }
+    }
+
+    public bool ShowCodexCliConnection => IsCodexProduct && !UseNativeCodexRemoteControl;
+    public bool ShowCodexNativeConnection => IsCodexProduct && UseNativeCodexRemoteControl;
+
+    private void NotifyCodexConnectionMode()
+    {
+        OnPropertyChanged(nameof(UseNativeCodexRemoteControl));
+        OnPropertyChanged(nameof(ShowCodexCliConnection));
+        OnPropertyChanged(nameof(ShowCodexNativeConnection));
+        RefreshPreview();
+    }
+
+    private CodexSessionOptions BuildCodexOptions()
+    {
+        var options = Codex.Clone();
+        options.TokenFile = options.TokenFile.Trim();
+        options.Model = options.Model.Trim();
+        options.ThreadId = options.ThreadId.Trim();
+        options.ExtraDirectories = CodexExtraDirectories
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+        return options;
+    }
+
+    public string CodexConnection
+    {
+        get
+        {
+            var options = BuildCodexOptions();
+            var resume = Guid.TryParse(options.ThreadId, out var thread)
+                ? ("resume ", $" {thread:D}")
+                : options.ContinuePrevious ? ("resume ", " --last") : ("", "");
+            return $"ssh -N -o ExitOnForwardFailure=yes -L {options.Port}:127.0.0.1:{options.Port} user@host\n" +
+                   $"codex {resume.Item1}--remote {options.Endpoint} --remote-auth-token-env LIVECLAUDE_CODEX_TOKEN --cd \"HOST_PROJECT_PATH\"{resume.Item2}";
+        }
+    }
+
     public string CommandPreview
     {
         get
@@ -317,7 +407,7 @@ public sealed class SessionEditorViewModel : ObservableObject
             {
                 var config = ToConfig();
                 var product = ProductHost.Get(config.ProductId);
-                var app = new AppConfig();
+                var app = _appConfig?.Invoke() ?? new AppConfig();
                 var plan = product.BuildLaunch(config, app, new LaunchContext());
                 return PlatformLoader.Current.Processes.FormatCommandLine(plan.ExecutablePath, plan.Arguments);
             }
@@ -364,7 +454,28 @@ public sealed class SessionEditorViewModel : ObservableObject
         AntigravityDangerouslySkipPermissions = false;
         AntigravityContinuePrevious = true;
         AntigravityConversationId = "";
+        Codex = new() { UseNativeRemoteControl = true };
+        _environment = new(StringComparer.OrdinalIgnoreCase);
+        CodexExtraDirectories = "";
         OnPropertyChanged(nameof(CommandPreview));
+    }
+
+    public void DuplicateCodex(IEnumerable<int> usedPorts)
+    {
+        var source = ToConfig();
+        var reserved = usedPorts.ToHashSet();
+        reserved.Add(source.Codex.Port);
+        var port = Enumerable.Range(4500, 65536 - 4500).FirstOrDefault(candidate => !reserved.Contains(candidate));
+
+        source.Id = Guid.NewGuid().ToString("n");
+        source.Name += " (copy)";
+        source.AutoStart = false;
+        source.Codex.Port = port == 0 ? 4500 : port;
+        source.Codex.TokenFile = "";
+        source.Codex.ThreadId = "";
+        source.Codex.ContinuePrevious = false;
+        LoadFrom(source);
+        IsNew = true;
     }
 
     public void LoadFrom(SessionConfig config)
@@ -403,6 +514,9 @@ public sealed class SessionEditorViewModel : ObservableObject
         AntigravityDangerouslySkipPermissions = config.Antigravity.DangerouslySkipPermissions;
         AntigravityContinuePrevious = config.Antigravity.ContinuePrevious;
         AntigravityConversationId = config.Antigravity.ConversationId ?? "";
+        Codex = config.Codex.Clone();
+        _environment = new(config.Environment, StringComparer.OrdinalIgnoreCase);
+        CodexExtraDirectories = string.Join(Environment.NewLine, config.Codex.ExtraDirectories);
         OnPropertyChanged(nameof(CommandPreview));
     }
 
@@ -425,6 +539,8 @@ public sealed class SessionEditorViewModel : ObservableObject
         ContinuePrevious = ContinuePrevious,
         SessionId = string.IsNullOrWhiteSpace(SessionId) ? null : SessionId.Trim(),
         ExtraArgs = ExtraArgs.Trim(),
+        Environment = new(_environment, StringComparer.OrdinalIgnoreCase),
+        Codex = BuildCodexOptions(),
         Cursor = new CursorSessionOptions
         {
             ExtraWorkerDirs = ParseWorkerDirs(ExtraWorkerDirs),
@@ -449,7 +565,11 @@ public sealed class SessionEditorViewModel : ObservableObject
         }
     };
 
-    public void RefreshPreview() => OnPropertyChanged(nameof(CommandPreview));
+    public void RefreshPreview()
+    {
+        OnPropertyChanged(nameof(CommandPreview));
+        OnPropertyChanged(nameof(CodexConnection));
+    }
 
     private static List<string> ParseWorkerDirs(string raw) =>
         raw.Split(['\r', '\n', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

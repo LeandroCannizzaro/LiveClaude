@@ -78,9 +78,6 @@ public sealed class AntigravityAgentProduct : IAgentProduct, IAgentAuth
         return new AgentAuthState(AgentAuthStatus.Unknown, null);
     }
 
-    public bool ShouldOfferLogin(AppConfig appConfig) =>
-        appConfig.Products.Antigravity.OfferLoginWhenRequired;
-
     public LaunchPlan? BuildLoginLaunch(AppConfig appConfig, string workingDirectory)
     {
         var executable = ResolveExecutable(appConfig);

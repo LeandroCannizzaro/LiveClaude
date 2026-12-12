@@ -68,9 +68,6 @@ public sealed class ClaudeAgentProduct : IAgentProduct, IAgentAuth
         return new AgentAuthState(AgentAuthStatus.SignedIn, null);
     }
 
-    public bool ShouldOfferLogin(AppConfig appConfig) =>
-        appConfig.Products.Claude.OfferLoginWhenRequired;
-
     public LaunchPlan? BuildLoginLaunch(AppConfig appConfig, string workingDirectory)
     {
         var executable = ResolveExecutable(appConfig);
