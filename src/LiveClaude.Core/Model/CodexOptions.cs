@@ -2,9 +2,8 @@ using System.Text.Json.Serialization;
 
 namespace LiveClaude.Core.Model;
 
-public sealed class CodexProductSettings
+public sealed class CodexProductSettings : CliProductSettings
 {
-    public string? Path { get; set; }
     public bool DeviceLogin { get; set; }
 
     public CodexProductSettings Clone() => (CodexProductSettings)MemberwiseClone();

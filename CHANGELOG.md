@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-13
+
+### Added
+
+- On-demand managed installations for Claude Code, Cursor Agent, Antigravity, and OpenAI Codex, with checksum verification and resumable downloads.
+- Per-provider choice of automatic discovery, a LiveClaude-managed copy, or an external executable.
+- Supervised Codex Remote Control and authenticated app-server sessions, plus access to ChatGPT desktop pairing controls.
+- Product-aware interactive terminal and sign-in actions.
+
 ## [2.1.3] - 2026-10-09
 
 ### Fixed

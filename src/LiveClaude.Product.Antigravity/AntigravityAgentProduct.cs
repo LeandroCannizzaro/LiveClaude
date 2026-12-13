@@ -24,12 +24,12 @@ public sealed class AntigravityAgentProduct : IAgentProduct, IAgentAuth
     public bool SupportsInteractiveLogin => true;
 
     public string? ResolveExecutable(AppConfig appConfig) =>
-        AntigravityLocator.Locate(appConfig.Products.Antigravity.Path)?.Path;
+        ManagedCli.Resolve(Id, appConfig.Products.Antigravity,
+            path => AntigravityLocator.Locate(path)?.Path);
 
     public IReadOnlyList<DiscoveredCli> ListInstalls(AppConfig appConfig) =>
-        AntigravityLocator.FindAll(appConfig.Products.Antigravity.Path)
-            .Select(i => new DiscoveredCli(i.Path, i.Version, i.Source))
-            .ToList();
+        ManagedCli.List(Id, AntigravityLocator.FindAll(appConfig.Products.Antigravity.Path)
+            .Select(i => new DiscoveredCli(i.Path, i.Version, i.Source)));
 
     public string? Validate(SessionConfig session, AppConfig appConfig)
     {

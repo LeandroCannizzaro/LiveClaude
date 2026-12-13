@@ -11,7 +11,10 @@ public interface IProductReadiness
 }
 
 /// <summary>A startup requirement that must be resolved before retrying.</summary>
-public sealed class ProductStartException(string message, OutputSignal signal = OutputSignal.None) : Exception(message)
+public class ProductStartException(string message, OutputSignal signal = OutputSignal.None) : Exception(message)
 {
     public OutputSignal Signal { get; } = signal;
 }
+
+/// <summary>The selected CLI cannot run this type of session.</summary>
+public sealed class CliCompatibilityException(string message) : ProductStartException(message);

@@ -10,9 +10,9 @@ namespace LiveClaude.App;
 public sealed class InteractiveLoginHost
 {
     private readonly Func<AppConfig> _config;
-    private readonly Action<string, string[], string?> _openTerminal;
+    private readonly Action<string, string[], string?, IReadOnlyDictionary<string, string>?> _openTerminal;
 
-    public InteractiveLoginHost(Func<AppConfig> config, Action<string, string[], string?> openTerminal)
+    public InteractiveLoginHost(Func<AppConfig> config, Action<string, string[], string?, IReadOnlyDictionary<string, string>?> openTerminal)
     {
         _config = config;
         _openTerminal = openTerminal;
@@ -28,7 +28,8 @@ public sealed class InteractiveLoginHost
     /// Starts interactive login for <paramref name="productId"/>. Returns false when the product
     /// cannot login or the CLI is missing (after showing a warning).
     /// </summary>
-    public async Task<bool> StartLoginAsync(string productId, string? workingDirectory = null)
+    public async Task<bool> StartLoginAsync(string productId, string? workingDirectory = null,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
         var product = ProductHost.TryGet(productId);
         var auth = product.AsAuth();
@@ -45,6 +46,13 @@ public sealed class InteractiveLoginHost
             ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
             : workingDirectory.Trim();
 
+        var cliError = await ManagedCli.EnsureAvailableAsync(product, config);
+        if (cliError is not null)
+        {
+            await Dialogs.ShowWarningAsync(cliError, $"Sign in — {product.DisplayName}");
+            return false;
+        }
+
         var plan = auth.BuildLoginLaunch(config, directory);
         if (plan is null)
         {
@@ -54,7 +62,13 @@ public sealed class InteractiveLoginHost
             return false;
         }
 
-        _openTerminal(plan.WorkingDirectory, plan.Arguments.ToArray(), plan.ExecutablePath);
+        var terminalEnvironment = new Dictionary<string, string>(
+            environment ?? plan.Environment, StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in plan.Environment)
+            terminalEnvironment[key] = value;
+
+        plan = ManagedCli.PrepareLaunch(productId, plan with { Environment = terminalEnvironment });
+        _openTerminal(plan.WorkingDirectory, plan.Arguments.ToArray(), plan.ExecutablePath, plan.Environment);
         return true;
     }
 }

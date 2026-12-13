@@ -271,14 +271,6 @@ public sealed class SupervisedInstance : IAsyncDisposable
                 return;
             }
 
-            var executable = _product.ResolveExecutable(_appConfig);
-            if (executable is null)
-            {
-                SetFailed($"No {_product.DisplayName} CLI found. Set the path in Settings → Products.");
-                return;
-            }
-
-            var startedAt = DateTimeOffset.UtcNow;
             int exitCode;
 
             try
@@ -321,10 +313,10 @@ public sealed class SupervisedInstance : IAsyncDisposable
                 exitCode = -1;
             }
 
-            var uptime = DateTimeOffset.UtcNow - startedAt;
-
+            TimeSpan uptime;
             lock (_gate)
             {
+                uptime = _startedUtc is { } startedAt ? DateTimeOffset.UtcNow - startedAt : TimeSpan.Zero;
                 _lastExitUtc = DateTimeOffset.UtcNow;
                 _lastExitCode = exitCode;
                 _startedUtc = null;
@@ -373,15 +365,54 @@ public sealed class SupervisedInstance : IAsyncDisposable
         Notify();
     }
 
+    private async Task EnsureCliAsync(IAgentProduct product, AppConfig appConfig, CancellationToken ct)
+    {
+        var error = await ManagedCli.EnsureAvailableAsync(product, appConfig, message =>
+        {
+            _log.Write($"[supervisor] {message}");
+            lock (_gate)
+            {
+                _stateValue = InstanceState.Starting;
+                _lastError = null;
+                _attentionSignal = OutputSignal.None;
+                _attentionReason = null;
+            }
+
+            Notify();
+        }, ct).ConfigureAwait(false);
+        if (error is not null)
+        {
+            _log.Write($"[supervisor] {error}");
+            throw new ProductStartException(error);
+        }
+    }
+
     private async Task<int> RunOnceAsync(CancellationToken ct)
     {
         var config = Config;
         var product = _product;
         var appConfig = _appConfig;
 
-        await product.EnsureReadyAsync(config, appConfig, _logger, ct).ConfigureAwait(false);
+        await EnsureCliAsync(product, appConfig, ct).ConfigureAwait(false);
+        try
+        {
+            await product.EnsureReadyAsync(config, appConfig, _logger, ct).ConfigureAwait(false);
+        }
+        catch (CliCompatibilityException) when (
+            appConfig.Products.ForProduct(product.Id)?.EffectiveSource == CliSource.Automatic &&
+            ManagedCli.IsAvailable(product.Id) &&
+            product.ResolveExecutable(appConfig) is { } executable &&
+            !ManagedCli.IsManaged(product.Id, executable))
+        {
+            _log.Write($"[supervisor] {product.DisplayName} CLI at {executable} is incompatible. Switching to the managed CLI.");
+            appConfig = appConfig.Clone();
+            appConfig.Products.ForProduct(product.Id)!.Source = CliSource.Managed;
+            await EnsureCliAsync(product, appConfig, ct).ConfigureAwait(false);
+            await product.EnsureReadyAsync(config, appConfig, _logger, ct).ConfigureAwait(false);
+        }
 
         var plan = product.BuildLaunch(config, appConfig, new LaunchContext(_state.LastStopUtc));
+        plan = ManagedCli.PrepareLaunch(product.Id, plan);
         var commandLine = PlatformLoader.Current.Processes.FormatCommandLine(plan.ExecutablePath, plan.Arguments);
 
         _log.Write($"[supervisor] starting ({product.Id}): {commandLine} (cwd: {plan.WorkingDirectory})");

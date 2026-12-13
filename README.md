@@ -123,7 +123,17 @@ Building a Windows package needs a Windows machine — `LiveClaude.Platform.Wind
 | OS | Windows 10 1809+ or Windows 11 (ConPTY) · Linux with systemd · macOS 12+ |
 | Runtime | .NET 10 (bundled in the self-contained packages; the Linux and macOS packages never need it) |
 | Claude Code | Signed in with a Pro, Max, Team or Enterprise account. API keys, Bedrock, Vertex and Foundry are not supported by Remote Control |
-| CLI | A native install is recommended (`claude install stable`) — the copy bundled with the Claude desktop app lives in a versioned folder whose path changes on every update |
+| CLI | LiveClaude can install a managed CLI or use an existing installation |
+
+### Provider CLI installations
+
+Open **Settings > Products** and choose a CLI source for each provider.
+
+- **Automatic** uses an existing CLI when one is detected and downloads a managed version on first use when one is needed.
+- **Managed** uses the version provided by LiveClaude. **Install or update managed CLI** installs the version supported by this LiveClaude release for your desktop account.
+- **External** uses the executable you specify or detects an existing CLI if the path is empty. Existing settings with an explicit path use this mode.
+
+LiveClaude downloads packages for Claude Code, OpenAI Codex, Cursor Agent, and Google Antigravity for Windows, macOS, and Linux (x64 and ARM64). It verifies release checksums and stores the packages under the running account's local LiveClaude data directory. A supervisor running as another account installs its own copy when a session first needs it. Authenticate as the account that runs the session.
 
 ## Quick start
 
@@ -152,7 +162,7 @@ LiveClaude runs `codex remote-control --no-daemon` in the configured project dir
 
 ### Codex CLI preview
 
-1. Install a Codex CLI that supports `app-server --listen`, `--ws-auth` and `--ws-token-file` (checked against Codex CLI 0.172.0 on Windows). Open **Settings → Products → OpenAI Codex** to select the executable. On Windows, select `codex.exe` if entering a path manually.
+1. Use the managed Codex CLI or select an existing executable in **Settings > Products > OpenAI Codex**. An existing CLI must support `app-server --listen`, `--ws-auth` and `--ws-token-file`.
 2. Sign in as the account that runs the LiveClaude supervisor. Use **Sign in to Codex CLI** for a user-session host. If browser-based login is impractical, enable device-code sign-in where your account allows it. For a service under another account, sign in under that account. The official CLI also accepts an API key on stdin via `codex login --with-api-key` when supported by your account. Keep credentials outside LiveClaude's session JSON.
 3. In **Sessions**, select **OpenAI Codex**, set the project directory and an unused host port, then save. LiveClaude generates a private transport token for the session and shows the file path in **Product Options**. Subsequent saves keep the same token. Start the session and use **Command Preview** for the host port and client command.
 4. On the client, open an SSH tunnel and supply the same transport token via the `LIVECLAUDE_CODEX_TOKEN` environment variable from your secret store or a protected client-side file. Keep the tunnel running in its own terminal. Replace the SSH host and the working directory below with your own values. The directory is a path on the Codex host.

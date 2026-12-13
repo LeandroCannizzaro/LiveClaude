@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:LiveClaude.App.Views"
              xmlns:vm="using:LiveClaude.App.ViewModels"
              x:Class="LiveClaude.App.Views.SessionsView"
              Background="{DynamicResource SurfaceBrush}">
@@ -181,6 +182,7 @@
                 <StackPanel>
                   <CheckBox Content="Use Codex Remote Control for official clients"
                             IsChecked="{Binding UseNativeCodexRemoteControl}" />
+                  <views:CodexMobilePairing IsVisible="{Binding ShowCodexNativeConnection}" Margin="0,12,0,12" />
                   <StackPanel IsVisible="{Binding ShowCodexCliConnection}">
                     <TextBlock Text="Codex CLI remote access (preview)" FontWeight="SemiBold" />
                     <TextBlock Text="Forward this port over SSH from the client. The server listens on localhost and requires a separate transport token."
@@ -264,7 +266,7 @@
               <TextBlock Text="{Binding CommandPreview}" Classes="mono" TextWrapping="Wrap"
                          Foreground="{DynamicResource TextBrush}" />
               <TextBlock IsVisible="{Binding ShowCodexNativeConnection}" Margin="0,10,0,0"
-                         Text="After the server connects, select the connected host and project in your official Codex client. Set up remote access in the client if needed."
+                         Text="After pairing the phone, select the connected host and project in Codex or Remote."
                          TextWrapping="Wrap" />
               <StackPanel IsVisible="{Binding ShowCodexCliConnection}" Margin="0,10,0,0">
                 <TextBlock Text="Connect from a second device" FontWeight="SemiBold" />

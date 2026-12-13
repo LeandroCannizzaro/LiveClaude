@@ -408,7 +408,7 @@ public sealed class SessionEditorViewModel : ObservableObject
                 var config = ToConfig();
                 var product = ProductHost.Get(config.ProductId);
                 var app = _appConfig?.Invoke() ?? new AppConfig();
-                var plan = product.BuildLaunch(config, app, new LaunchContext());
+                var plan = ManagedCli.PrepareLaunch(product.Id, product.BuildLaunch(config, app, new LaunchContext()));
                 return PlatformLoader.Current.Processes.FormatCommandLine(plan.ExecutablePath, plan.Arguments);
             }
             catch (Exception ex)

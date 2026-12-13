@@ -50,36 +50,49 @@ public partial class SessionsView : UserControl
         if (!await ValidateDirectoryAsync(session.Directory))
             return;
 
-        if (session.ProductId != ProductIds.Codex)
-        {
-            MainWindow.Current?.OpenInteractiveTerminal(session.Directory);
+        var product = ProductHost.TryGet(session.ProductId);
+        if (product is null || await ResolveCliAsync(product, shell.Config) is not { } executable)
             return;
-        }
-
-        var executable = ProductHost.TryGet(ProductIds.Codex)?.ResolveExecutable(shell.Config);
-        if (string.IsNullOrWhiteSpace(executable))
-        {
-            await Dialogs.ShowWarningAsync("Codex CLI not found. Set its path in Settings → Products.");
-            return;
-        }
 
         // Project trust is stored in the user's Codex home. Use the same override as the server.
-        var environment = session.Environment.TryGetValue("CODEX_HOME", out var codexHome)
+        var environment = session.ProductId == ProductIds.Codex &&
+                          session.Environment.TryGetValue("CODEX_HOME", out var codexHome)
             ? new Dictionary<string, string> { ["CODEX_HOME"] = codexHome }
-            : null;
-        MainWindow.Current?.OpenInteractiveTerminal(session.Directory, [], executable, environment);
+            : new Dictionary<string, string>();
+        var launch = ManagedCli.PrepareLaunch(product.Id, new LaunchPlan(executable, [], session.Directory, environment));
+        OpenTerminal(launch);
     }
 
     /// <summary>Runs the configured launch once, interactively (trust / login / confirmation).</summary>
     private async void OnRunOnce(object? sender, RoutedEventArgs e)
     {
-        if (Editor is null || !await ValidateDirectoryAsync(Editor.Directory))
+        if (DataContext is not ShellViewModel shell || Editor is null ||
+            !await ValidateDirectoryAsync(Editor.Directory))
             return;
 
-        var config = Editor.ToConfig();
-        var product = ProductHost.Get(config.ProductId);
-        var plan = product.BuildLaunch(config, new Core.Model.AppConfig(), new LaunchContext());
-        MainWindow.Current?.OpenInteractiveTerminal(plan.WorkingDirectory, plan.Arguments.ToArray(), plan.ExecutablePath);
+        var session = Editor.ToConfig();
+        var product = ProductHost.Get(session.ProductId);
+        if (await ResolveCliAsync(product, shell.Config) is null)
+            return;
+
+        var plan = product.BuildLaunch(session, shell.Config, new LaunchContext());
+        OpenTerminal(ManagedCli.PrepareLaunch(product.Id, plan));
+    }
+
+    private static void OpenTerminal(LaunchPlan plan) =>
+        MainWindow.Current?.OpenInteractiveTerminal(plan.WorkingDirectory, plan.Arguments.ToArray(),
+            plan.ExecutablePath, plan.Environment);
+
+    private static async Task<string?> ResolveCliAsync(IAgentProduct product, Core.Model.AppConfig config)
+    {
+        var error = await ManagedCli.EnsureAvailableAsync(product, config);
+        if (error is not null)
+        {
+            await Dialogs.ShowWarningAsync(error);
+            return null;
+        }
+
+        return product.ResolveExecutable(config);
     }
 
     private static async Task<bool> ValidateDirectoryAsync(string directory)

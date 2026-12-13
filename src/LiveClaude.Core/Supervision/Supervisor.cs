@@ -105,6 +105,9 @@ public sealed class Supervisor : IAsyncDisposable
             // A missing CLI only matters for a product some session actually runs.
             if (path is null && !used)
                 _logger.LogInformation("{Product} CLI not found (no session uses it).", product.DisplayName);
+            else if (path is null && ManagedCli.IsAvailable(product.Id) &&
+                     _config.Products.ForProduct(product.Id)?.EffectiveSource != CliSource.External)
+                _logger.LogInformation("The managed {Product} CLI will be installed when a session needs it.", product.DisplayName);
             else if (path is null)
                 _logger.LogWarning("{Product} CLI not found. Set the path in Settings → Products.", product.DisplayName);
             else

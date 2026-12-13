@@ -1,4 +1,6 @@
+using LiveClaude.Abstractions;
 using LiveClaude.Core.Model;
+using LiveClaude.Core.Products;
 using LiveClaude.Product.Cursor;
 using Xunit;
 
@@ -6,6 +8,36 @@ namespace LiveClaude.Tests;
 
 public class CursorArgsTests
 {
+    [Fact]
+    public void WindowsCursorShimUsesTheInstalledNodeRuntimeAndPreservesArguments()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var directory = Directory.CreateTempSubdirectory("liveclaude-cursor-");
+        try
+        {
+            var shim = Path.Combine(directory.FullName, "cursor-agent.cmd");
+            var node = Path.Combine(directory.FullName, "node.exe");
+            var script = Path.Combine(directory.FullName, "index.js");
+            File.WriteAllText(shim, "");
+            File.WriteAllText(node, "");
+            File.WriteAllText(script, "");
+
+            var plan = new LaunchPlan(shim, ["worker", "--name", "project & tools"], directory.FullName,
+                new Dictionary<string, string> { ["CUSTOM"] = "value" });
+            var launch = ManagedCli.PrepareLaunch(ProductIds.Cursor, plan);
+
+            Assert.Equal(node, launch.ExecutablePath);
+            Assert.Equal(new[] { script, "worker", "--name", "project & tools" }, launch.Arguments);
+            Assert.Equal("value", launch.Environment["CUSTOM"]);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void WorkerStartUsesNameAndPrimaryDirectory()
     {

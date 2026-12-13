@@ -23,12 +23,12 @@ public sealed class CodexAgentProduct : IAgentProduct, IAgentAuth, IProductReadi
     public bool SupportsInteractiveLogin => true;
 
     public string? ResolveExecutable(AppConfig appConfig) =>
-        CodexLocator.Find(appConfig.Products.Codex.Path).Select(i => i.Path).FirstOrDefault();
+        ManagedCli.Resolve(Id, appConfig.Products.Codex,
+            path => CodexLocator.Find(path).Select(i => i.Path).FirstOrDefault());
 
     public IReadOnlyList<DiscoveredCli> ListInstalls(AppConfig appConfig) =>
-        CodexLocator.Find(appConfig.Products.Codex.Path)
-            .Select(i => new DiscoveredCli(i.Path, ReadProbe(i.Path, ["--version"])?.StandardOutput.Trim(), i.Source))
-            .ToList();
+        ManagedCli.List(Id, CodexLocator.Find(appConfig.Products.Codex.Path)
+            .Select(i => new DiscoveredCli(i.Path, ReadProbe(i.Path, ["--version"])?.StandardOutput.Trim(), i.Source)));
 
     public string? Validate(SessionConfig session, AppConfig appConfig)
     {
@@ -71,7 +71,7 @@ public sealed class CodexAgentProduct : IAgentProduct, IAgentAuth, IProductReadi
         {
             var remoteHelp = await ProbeAsync(executable, ["remote-control", "--help"], cancellationToken).ConfigureAwait(false);
             if (!remoteHelp.Success || !remoteHelp.StandardOutput.Contains("--no-daemon", StringComparison.Ordinal))
-                throw new ProductStartException("Update the Codex CLI to a version that supports foreground remote control.");
+                throw new CliCompatibilityException("Update the Codex CLI to a version that supports foreground remote control.");
 
             var login = await ProbeAsync(executable, ["login", "status"], cancellationToken, session).ConfigureAwait(false);
             if (GetStatus(login) == AgentAuthStatus.SignedOut ||
@@ -82,7 +82,7 @@ public sealed class CodexAgentProduct : IAgentProduct, IAgentAuth, IProductReadi
 
         var help = await ProbeAsync(executable, ["app-server", "--help"], cancellationToken).ConfigureAwait(false);
         if (!help.Success || RequiredFlags.Any(flag => !help.Combined.Contains(flag, StringComparison.Ordinal)))
-            throw new ProductStartException("This Codex CLI does not support authenticated app-server connections. Update the CLI.");
+            throw new CliCompatibilityException("This Codex CLI does not support authenticated app-server connections. Update the CLI.");
 
         if (!Path.IsPathFullyQualified(session.Codex.TokenFile) || !File.Exists(session.Codex.TokenFile))
             throw new ProductStartException("Save this Codex session to generate its transport token file.");

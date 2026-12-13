@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -113,11 +114,24 @@ public static class Dialogs
             Background = FindBrush(accent)
         };
 
-        var text = new TextBlock
+        var messageScroll = new ScrollViewer
         {
-            Text = message,
-            TextWrapping = TextWrapping.Wrap,
-            LineHeight = 19
+            MaxHeight = 360,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = new TextBlock
+            {
+                Text = message,
+                TextWrapping = TextWrapping.Wrap,
+                LineHeight = 19
+            }
+        };
+        Grid.SetColumn(messageScroll, 1);
+
+        var messageRow = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            Children = { stripe, messageScroll }
         };
 
         window.Content = new Border
@@ -127,15 +141,7 @@ public static class Dialogs
             Padding = new Thickness(22, 20, 22, 18),
             Child = new StackPanel
             {
-                Children =
-                {
-                    new StackPanel
-                    {
-                        Orientation = Orientation.Horizontal,
-                        Children = { stripe, text }
-                    },
-                    buttons
-                }
+                Children = { messageRow, buttons }
             }
         };
 

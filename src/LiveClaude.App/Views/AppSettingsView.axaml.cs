@@ -1,8 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using LiveClaude.Abstractions;
 using LiveClaude.App.ViewModels;
 using LiveClaude.Core.Products;
+using LiveClaude.Core.Model;
 
 namespace LiveClaude.App.Views;
 
@@ -15,10 +15,74 @@ public partial class AppSettingsView : UserControl
 
     private ShellViewModel? Shell => DataContext as ShellViewModel;
 
+    private async void OnInstallManagedCli(object? sender, RoutedEventArgs e)
+    {
+        if (Shell is not { } shell || sender is not Button { Tag: string productId } button ||
+            ProductHost.TryGet(productId) is not { } product)
+            return;
+
+        var config = shell.Config.Clone();
+        if (config.Products.ForProduct(productId) is not { } settings)
+            return;
+
+        settings.Source = CliSource.Managed;
+        var label = button.Content;
+        button.IsEnabled = false;
+        button.Content = "Installing…";
+        try
+        {
+            var error = await ManagedCli.EnsureAvailableAsync(product, config, update: true);
+            if (error is not null)
+                await Dialogs.ShowWarningAsync(error, $"Install {product.DisplayName}");
+            else
+                shell.RefreshCliInstalls();
+        }
+        finally
+        {
+            button.Content = label;
+            button.IsEnabled = true;
+        }
+    }
+
+    private void UseInstall(string productId, string path)
+    {
+        if (Shell is not { } shell)
+            return;
+
+        var source = ManagedCli.IsManaged(productId, path) ? CliSource.Managed : CliSource.External;
+        switch (productId)
+        {
+            case ProductIds.Claude:
+                if (source == CliSource.Managed)
+                    shell.ClaudeCliSource = source;
+                else
+                    shell.ClaudePath = path;
+                break;
+            case ProductIds.Cursor:
+                if (source == CliSource.Managed)
+                    shell.CursorCliSource = source;
+                else
+                    shell.CursorPath = path;
+                break;
+            case ProductIds.Antigravity:
+                if (source == CliSource.Managed)
+                    shell.AntigravityCliSource = source;
+                else
+                    shell.AntigravityPath = path;
+                break;
+            case ProductIds.Codex:
+                if (source == CliSource.Managed)
+                    shell.CodexCliSource = source;
+                else
+                    shell.CodexPath = path;
+                break;
+        }
+    }
+
     private void OnUseCodexInstall(object? sender, RoutedEventArgs e)
     {
-        if (Shell is not null && sender is Button { Tag: string path })
-            Shell.CodexPath = path;
+        if (sender is Button { Tag: string path })
+            UseInstall(ProductIds.Codex, path);
     }
 
     private async void OnSignInCodex(object? sender, RoutedEventArgs e)
@@ -27,58 +91,22 @@ public partial class AppSettingsView : UserControl
             await Shell.Login.StartLoginAsync(ProductIds.Codex);
     }
 
-    private void OnCodexMobileGuide(object? sender, RoutedEventArgs e) =>
-        ShellViewModel.OpenUrl("https://learn.chatgpt.com/docs/remote-connections");
-
-    private async void OnOpenChatGptDesktop(object? sender, RoutedEventArgs e)
-    {
-        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-        try
-        {
-            if (OperatingSystem.IsMacOS() &&
-                (await ProcessRunner.TryRunAsync("/usr/bin/open", ["-a", "ChatGPT"], ct: budget.Token)).Success)
-                return;
-
-            if (OperatingSystem.IsWindows())
-            {
-                var result = await ProcessRunner.TryRunAsync("powershell.exe",
-                    ["-NoProfile", "-NonInteractive", "-Command",
-                     "Get-StartApps -Name ChatGPT | Where-Object Name -eq ChatGPT | Select-Object -ExpandProperty AppID"],
-                    ct: budget.Token);
-                var appId = result.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .FirstOrDefault(id => id.StartsWith("OpenAI.ChatGPT-Desktop_", StringComparison.OrdinalIgnoreCase) && id.Contains('!'));
-                if (result.Success && appId is not null)
-                {
-                    if ((await ProcessRunner.TryRunAsync("explorer.exe", [@"shell:AppsFolder\" + appId], ct: budget.Token)).Success)
-                        return;
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Opening the desktop app is optional during pairing.
-        }
-
-        await Dialogs.ShowWarningAsync("Open ChatGPT from your system's application launcher, then follow the pairing guide.",
-            "Open ChatGPT desktop");
-    }
-
     private void OnUseClaudeInstall(object? sender, RoutedEventArgs e)
     {
-        if (Shell is not null && sender is Button { Tag: string path })
-            Shell.ClaudePath = path;
+        if (sender is Button { Tag: string path })
+            UseInstall(ProductIds.Claude, path);
     }
 
     private void OnUseCursorInstall(object? sender, RoutedEventArgs e)
     {
-        if (Shell is not null && sender is Button { Tag: string path })
-            Shell.CursorPath = path;
+        if (sender is Button { Tag: string path })
+            UseInstall(ProductIds.Cursor, path);
     }
 
     private void OnUseAntigravityInstall(object? sender, RoutedEventArgs e)
     {
-        if (Shell is not null && sender is Button { Tag: string path })
-            Shell.AntigravityPath = path;
+        if (sender is Button { Tag: string path })
+            UseInstall(ProductIds.Antigravity, path);
     }
 
     private async void OnSignInClaude(object? sender, RoutedEventArgs e)
