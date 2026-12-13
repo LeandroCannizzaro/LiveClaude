@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.2] - 2026-12-13
+
+### Fixed
+
+- Pass the configured project directory explicitly with `--cd` when starting the native Codex Remote Control host.
+
 ## [2.3.1] - 2026-12-13
 
 ### Fixed

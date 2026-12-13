@@ -112,7 +112,11 @@ public sealed class CodexAgentProduct : IAgentProduct, IAgentAuth, IProductReadi
         var args = new List<string>();
         AddSessionDefaults(args, options);
         if (options.UseNativeRemoteControl)
+        {
+            if (!string.IsNullOrWhiteSpace(session.Directory))
+                args.AddRange(["--cd", ProjectDirectory(session)]);
             args.AddRange(["remote-control", "--no-daemon"]);
+        }
         else
             args.AddRange(["app-server", "--listen", options.Endpoint, "--ws-auth", "capability-token",
                 "--ws-token-file", options.TokenFile]);

@@ -177,13 +177,12 @@ public sealed class CodexProductTests
 
         var launch = product.BuildLaunch(session, config, new());
         Assert.Equal(Path.GetFullPath(session.Directory), launch.WorkingDirectory);
-        Assert.Equal(["remote-control", "--no-daemon"], launch.Arguments.TakeLast(2));
+        Assert.Equal(["--cd", launch.WorkingDirectory, "remote-control", "--no-daemon"], launch.Arguments.TakeLast(4));
         Assert.Contains("model=\"gpt-5.4\"", launch.Arguments);
         Assert.Contains("model_reasoning_effort=\"high\"", launch.Arguments);
         Assert.Contains("sandbox_mode=\"workspace-write\"", launch.Arguments);
         Assert.Contains("approval_policy=\"on-request\"", launch.Arguments);
         Assert.Contains(launch.Arguments, arg => arg.StartsWith("sandbox_workspace_write.writable_roots="));
-        Assert.DoesNotContain("--cd", launch.Arguments);
         Assert.DoesNotContain("--worktree", launch.Arguments);
 
         var interpreter = product.CreateOutputInterpreter();
