@@ -48,7 +48,7 @@
 
       <TextBlock Grid.Row="1" Classes="subheading" Text="{Binding ProductHelpText}" TextWrapping="Wrap" Margin="0,0,0,10" />
 
-      <TabControl Grid.Row="2">
+      <TabControl Grid.Row="2" SelectionChanged="OnSessionTabChanged">
 
         <!-- Tab 1: General & Product -->
         <TabItem Header="General &amp; Product">
@@ -199,6 +199,12 @@
                   <ComboBox ItemsSource="{x:Static vm:SessionEditorViewModel.CodexEfforts}" SelectedItem="{Binding Codex.Effort}" />
                   <TextBlock Text="Sandbox (empty uses Codex configuration)" Classes="field" />
                   <ComboBox ItemsSource="{x:Static vm:SessionEditorViewModel.CodexSandboxes}" SelectedItem="{Binding Codex.SandboxMode}" />
+                  <StackPanel IsVisible="{Binding IsWindowsHost}">
+                    <TextBlock Text="Windows sandbox implementation (empty uses Codex configuration)" Classes="field" />
+                    <ComboBox ItemsSource="{x:Static vm:SessionEditorViewModel.CodexWindowsSandboxes}" SelectedItem="{Binding Codex.WindowsSandbox}" />
+                    <TextBlock Text="Workspace write requires a configured Windows sandbox. Complete sandbox setup in Codex if prompted."
+                               TextWrapping="Wrap" />
+                  </StackPanel>
                   <TextBlock Text="Approval policy (empty uses Codex configuration)" Classes="field" />
                   <ComboBox ItemsSource="{x:Static vm:SessionEditorViewModel.CodexApprovalPolicies}" SelectedItem="{Binding Codex.ApprovalPolicy}" />
                   <TextBlock Text="Additional writable directories (one absolute path per line)" Classes="field" />
@@ -208,7 +214,10 @@
                     <TextBox Text="{Binding Codex.ThreadId}" />
                     <CheckBox Content="Resume the last conversation when no ID is set" IsChecked="{Binding Codex.ContinuePrevious}" />
                   </StackPanel>
-                  <TextBlock Text="Use the connection steps in Command Preview after starting the session." TextWrapping="Wrap" />
+                  <CheckBox Content="Use a Git worktree when opening Codex locally"
+                            IsChecked="{Binding Codex.UseLocalWorktree}" />
+                  <Button Content="Open local Codex" Click="OnOpenLocalCodex" HorizontalAlignment="Left" />
+                  <TextBlock Text="Use Command Preview for remote connection steps." TextWrapping="Wrap" />
                 </StackPanel>
               </ScrollViewer>
             </Border>
@@ -265,14 +274,19 @@
               <TextBlock Text="Command preview" Classes="field" Margin="0,0,0,6" />
               <TextBlock Text="{Binding CommandPreview}" Classes="mono" TextWrapping="Wrap"
                          Foreground="{DynamicResource TextBrush}" />
-              <TextBlock IsVisible="{Binding ShowCodexNativeConnection}" Margin="0,10,0,0"
-                         Text="After pairing the phone, select the connected host and project in Codex or Remote."
-                         TextWrapping="Wrap" />
+              <StackPanel IsVisible="{Binding ShowCodexNativeConnection}" Margin="0,10,0,0">
+                <TextBlock Text="On the phone, select the connected host and open this project path before creating a chat. Choose Local for the project directory or Worktree for an isolated Git checkout. An existing chat keeps its own workspace."
+                           TextWrapping="Wrap" />
+                <SelectableTextBlock Text="{Binding Directory}" Classes="mono" TextWrapping="Wrap" />
+              </StackPanel>
               <StackPanel IsVisible="{Binding ShowCodexCliConnection}" Margin="0,10,0,0">
                 <TextBlock Text="Connect from a second device" FontWeight="SemiBold" />
-                <TextBlock Text="Replace user@host and HOST_PROJECT_PATH. Set LIVECLAUDE_CODEX_TOKEN on the client to the transport token via your secret store or a protected local file, then run these commands in separate terminals."
+                <TextBlock Text="Replace user@host. Set LIVECLAUDE_CODEX_TOKEN on the client to the transport token, then run the SSH tunnel and Codex command in separate terminals."
                            TextWrapping="Wrap" />
+                <TextBlock Text="Bash / Zsh" Classes="field" />
                 <SelectableTextBlock Text="{Binding CodexConnection}" Classes="mono" TextWrapping="Wrap" />
+                <TextBlock Text="PowerShell" Classes="field" />
+                <SelectableTextBlock Text="{Binding CodexPowerShellConnection}" Classes="mono" TextWrapping="Wrap" />
               </StackPanel>
               <Button Content="Update preview" Click="OnUpdatePreview" HorizontalAlignment="Left" Margin="0,12,0,0"
                       Classes="small" />

@@ -53,21 +53,26 @@ public sealed class CodexProductTests
         session.Codex.Effort = "high";
         session.Codex.SandboxMode = "workspace-write";
         session.Codex.ApprovalPolicy = "on-request";
+        session.Codex.WindowsSandbox = "elevated";
         session.Codex.ExtraDirectories.Add(directory);
         session.Codex.ThreadId = "df996d9c-9b41-4a2d-92af-f5aec6a088c4";
+        session.Codex.UseLocalWorktree = true;
         session.ExtraArgs = "--listen ws://0.0.0.0:9000";
 
         var launch = new CodexAgentProduct().BuildLaunch(session, new AppConfig(), new());
 
         Assert.Equal(directory, launch.WorkingDirectory);
         Assert.Equal(["app-server", "--listen", "ws://127.0.0.1:5432", "--ws-auth",
-            "capability-token", "--ws-token-file", session.Codex.TokenFile], launch.Arguments.Take(7));
+            "capability-token", "--ws-token-file", session.Codex.TokenFile], launch.Arguments.TakeLast(7));
         Assert.Contains("model=\"model \\\"name\\\"\"", launch.Arguments);
         Assert.Contains("model_reasoning_effort=\"high\"", launch.Arguments);
         Assert.Contains("sandbox_mode=\"workspace-write\"", launch.Arguments);
         Assert.Contains("approval_policy=\"on-request\"", launch.Arguments);
         Assert.Contains(launch.Arguments, arg => arg.StartsWith("sandbox_workspace_write.writable_roots=") && arg.Contains("Projet 日本 📁"));
+        Assert.Equal(OperatingSystem.IsWindows(), launch.Arguments.Contains("windows.sandbox=\"elevated\""));
         Assert.DoesNotContain(session.Codex.ThreadId, launch.Arguments);
+        Assert.DoesNotContain("--worktree", launch.Arguments);
+        Assert.DoesNotContain("--cd", launch.Arguments);
         Assert.DoesNotContain(launch.Arguments, arg => arg.Contains("0.0.0.0"));
     }
 
@@ -107,7 +112,10 @@ public sealed class CodexProductTests
         Assert.Equal(ProductIds.Cursor, legacy.ProductId);
         Assert.Equal(4500, legacy.Codex.Port);
 
-        var session = new SessionConfig { ProductId = ProductIds.Codex };
+        var directory = Path.Combine(Path.GetTempPath(), "Team's project");
+        var session = new SessionConfig { ProductId = ProductIds.Codex, Directory = directory };
+        session.Codex.UseLocalWorktree = true;
+        session.Codex.WindowsSandbox = "elevated";
         session.Environment["CODEX_HOME"] = Path.GetTempPath();
         session.Codex.ExtraDirectories.Add(Path.GetTempPath());
         session.Codex.Port = 4510;
@@ -118,7 +126,15 @@ public sealed class CodexProductTests
         var saved = editor.ToConfig();
         Assert.Equal(session.Environment, saved.Environment);
         Assert.Equal(session.Codex.ExtraDirectories.Select(dir => dir.Trim()), saved.Codex.ExtraDirectories);
+        Assert.True(saved.Codex.UseLocalWorktree);
+        Assert.Equal("elevated", saved.Codex.WindowsSandbox);
+        var changed = saved.Codex.Clone();
+        changed.WindowsSandbox = "";
+        Assert.False(saved.Codex.HasSameServerOptions(changed));
         Assert.Contains(session.Codex.ThreadId, editor.CodexConnection);
+        Assert.Contains("--cd '" + directory.Replace("'", "'\\''") + "'", editor.CodexConnection);
+        Assert.Contains("--cd '" + directory.Replace("'", "''") + "'", editor.CodexPowerShellConnection);
+        Assert.DoesNotContain("HOST_PROJECT_PATH", editor.CodexConnection);
         Assert.DoesNotContain("--last", editor.CodexConnection);
 
         var clone = session.Clone();
@@ -152,13 +168,53 @@ public sealed class CodexProductTests
         product.PrepareSession(session, null, session.Directory);
         Assert.Empty(session.Codex.TokenFile);
         Assert.False(product.UsesReadinessProbe(session));
-        Assert.Equal(["remote-control", "--no-daemon"], product.BuildLaunch(session, config, new()).Arguments);
+        session.Codex.Model = "gpt-5.4";
+        session.Codex.Effort = "high";
+        session.Codex.SandboxMode = "workspace-write";
+        session.Codex.ApprovalPolicy = "on-request";
+        session.Codex.ExtraDirectories.Add(session.Directory);
+        session.Codex.UseLocalWorktree = true;
+
+        var launch = product.BuildLaunch(session, config, new());
+        Assert.Equal(Path.GetFullPath(session.Directory), launch.WorkingDirectory);
+        Assert.Equal(["remote-control", "--no-daemon"], launch.Arguments.TakeLast(2));
+        Assert.Contains("model=\"gpt-5.4\"", launch.Arguments);
+        Assert.Contains("model_reasoning_effort=\"high\"", launch.Arguments);
+        Assert.Contains("sandbox_mode=\"workspace-write\"", launch.Arguments);
+        Assert.Contains("approval_policy=\"on-request\"", launch.Arguments);
+        Assert.Contains(launch.Arguments, arg => arg.StartsWith("sandbox_workspace_write.writable_roots="));
+        Assert.DoesNotContain("--cd", launch.Arguments);
+        Assert.DoesNotContain("--worktree", launch.Arguments);
 
         var interpreter = product.CreateOutputInterpreter();
         Assert.Equal(LiveClaude.Abstractions.OutputSignal.None,
             interpreter.Classify("Remote control is enabled on dev-pc and still connecting."));
         Assert.Equal(LiveClaude.Abstractions.OutputSignal.Ready,
             interpreter.Classify("This machine is available for remote control as dev-pc."));
+    }
+
+    [Fact]
+    public void InteractiveLaunchAppliesProjectDirectoryAndLocalWorktreeChoice()
+    {
+        var product = new CodexAgentProduct();
+        var directory = Path.Combine(Path.GetTempPath(), "Codex project");
+        var session = new SessionConfig { ProductId = ProductIds.Codex, Directory = directory };
+        session.Codex.Model = "gpt-5.4";
+        session.Codex.Effort = "high";
+        session.Environment["CODEX_HOME"] = Path.GetTempPath();
+
+        var inPlace = product.BuildInteractiveLaunch(session, new AppConfig());
+        Assert.Equal(directory, inPlace.WorkingDirectory);
+        Assert.Equal(["--cd", directory], inPlace.Arguments.Take(2));
+        Assert.Contains("model=\"gpt-5.4\"", inPlace.Arguments);
+        Assert.Contains("model_reasoning_effort=\"high\"", inPlace.Arguments);
+        Assert.DoesNotContain("--worktree", inPlace.Arguments);
+        Assert.Equal(session.Environment, inPlace.Environment);
+
+        session.Codex.UseLocalWorktree = true;
+        var isolated = product.BuildInteractiveLaunch(session, new AppConfig());
+        Assert.Equal(directory, isolated.WorkingDirectory);
+        Assert.Equal(inPlace.Arguments.Append("--worktree"), isolated.Arguments);
     }
 
     [Fact]

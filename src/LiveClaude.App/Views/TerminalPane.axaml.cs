@@ -253,12 +253,16 @@ public partial class TerminalPane : UserControl
             return;
         }
 
-        if (product.ResolveExecutable(config) is { } executable)
-        {
-            var environment = SelectedInstance?.Config?.Environment ?? new Dictionary<string, string>();
-            var plan = ManagedCli.PrepareLaunch(product.Id, new LaunchPlan(executable, [], directory, environment));
-            StartLocal(directory, plan.Arguments.ToArray(), plan.ExecutablePath, plan.Environment);
-        }
+        if (product.ResolveExecutable(config) is not { } executable)
+            return;
+
+        var session = SelectedInstance?.Config?.Clone() ?? new SessionConfig { ProductId = product.Id };
+        session.Directory = directory;
+        var launch = product is IInteractiveAgentProduct interactive
+            ? interactive.BuildInteractiveLaunch(session, config)
+            : new LaunchPlan(executable, [], directory, session.Environment);
+        var plan = ManagedCli.PrepareLaunch(product.Id, launch);
+        StartLocal(plan.WorkingDirectory, plan.Arguments.ToArray(), plan.ExecutablePath, plan.Environment);
     }
 
     private async void OnSignIn(object? sender, RoutedEventArgs e)

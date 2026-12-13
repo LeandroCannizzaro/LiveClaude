@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 
 namespace LiveClaude.Product.Codex;
 
-public sealed class CodexAgentProduct : IAgentProduct, IAgentAuth, IProductReadiness, ISessionProvisioning
+public sealed class CodexAgentProduct : IAgentProduct, IAgentAuth, IProductReadiness, ISessionProvisioning, IInteractiveAgentProduct
 {
     private static readonly string[] RequiredFlags = ["--listen", "--ws-auth", "--ws-token-file"];
 
@@ -41,6 +41,7 @@ public sealed class CodexAgentProduct : IAgentProduct, IAgentAuth, IProductReadi
             return "Configure Codex credentials in the supervisor account or its environment, outside the session file.";
         if (!IsOption(options.Effort, ["minimal", "low", "medium", "high", "xhigh", "max"]) ||
             !IsOption(options.SandboxMode, ["read-only", "workspace-write"]) ||
+            !IsOption(options.WindowsSandbox, ["elevated", "unelevated"]) ||
             !IsOption(options.ApprovalPolicy, ["untrusted", "on-request", "never"]))
             return "Check the Codex effort, sandbox and approval policy.";
         if (options.ExtraDirectories.Any(dir => !Path.IsPathFullyQualified(dir) || !Directory.Exists(dir)))
@@ -108,22 +109,45 @@ public sealed class CodexAgentProduct : IAgentProduct, IAgentAuth, IProductReadi
     public LaunchPlan BuildLaunch(SessionConfig session, AppConfig appConfig, LaunchContext context)
     {
         var options = session.Codex;
-        List<string> args = options.UseNativeRemoteControl
-            ? ["remote-control", "--no-daemon"]
-            : ["app-server", "--listen", options.Endpoint, "--ws-auth", "capability-token",
-                "--ws-token-file", options.TokenFile];
+        var args = new List<string>();
+        AddSessionDefaults(args, options);
+        if (options.UseNativeRemoteControl)
+            args.AddRange(["remote-control", "--no-daemon"]);
+        else
+            args.AddRange(["app-server", "--listen", options.Endpoint, "--ws-auth", "capability-token",
+                "--ws-token-file", options.TokenFile]);
 
+        // Both server commands inherit the process cwd. A remote thread can supply its own cwd.
+        return new LaunchPlan(ResolveExecutable(appConfig) ?? "codex", args, ProjectDirectory(session), session.Environment);
+    }
+
+    public LaunchPlan BuildInteractiveLaunch(SessionConfig session, AppConfig appConfig)
+    {
+        var directory = ProjectDirectory(session);
+        var args = new List<string> { "--cd", directory };
+        AddSessionDefaults(args, session.Codex);
+        if (session.Codex.UseLocalWorktree)
+            args.Add("--worktree");
+
+        return new LaunchPlan(ResolveExecutable(appConfig) ?? "codex", args, directory, session.Environment);
+    }
+
+    private static string ProjectDirectory(SessionConfig session) =>
+        string.IsNullOrWhiteSpace(session.Directory) ? "" : Path.GetFullPath(session.Directory);
+
+    private static void AddSessionDefaults(List<string> args, CodexSessionOptions options)
+    {
         AddConfig(args, "model", options.Model);
         AddConfig(args, "model_reasoning_effort", options.Effort);
         AddConfig(args, "sandbox_mode", options.SandboxMode);
+        if (OperatingSystem.IsWindows())
+            AddConfig(args, "windows.sandbox", options.WindowsSandbox);
         AddConfig(args, "approval_policy", options.ApprovalPolicy);
         if (options.ExtraDirectories.Count > 0)
         {
             var roots = string.Join(", ", options.ExtraDirectories.Select(QuoteTomlString));
             args.AddRange(["-c", $"sandbox_workspace_write.writable_roots=[{roots}]"]);
         }
-
-        return new LaunchPlan(ResolveExecutable(appConfig) ?? "codex", args, session.Directory, session.Environment);
     }
 
     public bool UsesReadinessProbe(SessionConfig session) => !session.Codex.UseNativeRemoteControl;

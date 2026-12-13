@@ -36,6 +36,12 @@ public partial class SessionsView : UserControl
                 .Select(instance => instance.Config?.Codex.Port).OfType<int>() ?? []);
     }
 
+    private void OnSessionTabChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (ReferenceEquals(sender, e.Source))
+            Editor?.RefreshPreview();
+    }
+
     private void OnUpdatePreview(object? sender, RoutedEventArgs e) => Editor?.RefreshPreview();
 
     /// <summary>
@@ -59,8 +65,31 @@ public partial class SessionsView : UserControl
                           session.Environment.TryGetValue("CODEX_HOME", out var codexHome)
             ? new Dictionary<string, string> { ["CODEX_HOME"] = codexHome }
             : new Dictionary<string, string>();
-        var launch = ManagedCli.PrepareLaunch(product.Id, new LaunchPlan(executable, [], session.Directory, environment));
+        IReadOnlyList<string> arguments = product.Id == ProductIds.Codex ? ["--cd", session.Directory] : [];
+        var launch = ManagedCli.PrepareLaunch(product.Id, new LaunchPlan(executable, arguments, session.Directory, environment));
         OpenTerminal(launch);
+    }
+
+    private async void OnOpenLocalCodex(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ShellViewModel shell || Editor is not { IsCodexProduct: true } editor)
+            return;
+
+        var session = editor.ToConfig();
+        if (!await ValidateDirectoryAsync(session.Directory) ||
+            ProductHost.TryGet(session.ProductId) is not { } product ||
+            product is not IInteractiveAgentProduct interactive)
+            return;
+
+        var validation = product.Validate(session, shell.Config);
+        if (validation is not null)
+        {
+            await Dialogs.ShowWarningAsync(validation);
+            return;
+        }
+
+        if (await ResolveCliAsync(product, shell.Config) is not null)
+            OpenTerminal(ManagedCli.PrepareLaunch(product.Id, interactive.BuildInteractiveLaunch(session, shell.Config)));
     }
 
     /// <summary>Runs the configured launch once, interactively (trust / login / confirmation).</summary>

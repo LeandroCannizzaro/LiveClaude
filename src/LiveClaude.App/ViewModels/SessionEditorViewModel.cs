@@ -123,7 +123,7 @@ public sealed class SessionEditorViewModel : ObservableObject
     public string NameLabel => ProductId.ToLowerInvariant() switch
     {
         ProductIds.Cursor => "Worker name (--name)",
-        ProductIds.Antigravity => "Session name",
+        ProductIds.Antigravity or ProductIds.Codex => "LiveClaude session name",
         _ => "Name (shown at claude.ai/code)"
     };
 
@@ -140,7 +140,11 @@ public sealed class SessionEditorViewModel : ObservableObject
     public string Directory
     {
         get => _directory;
-        set { if (SetProperty(ref _directory, value)) OnPropertyChanged(nameof(CommandPreview)); }
+        set
+        {
+            if (SetProperty(ref _directory, value))
+                RefreshPreview();
+        }
     }
 
     public bool Enabled
@@ -324,6 +328,8 @@ public sealed class SessionEditorViewModel : ObservableObject
 
     public static IReadOnlyList<string> CodexEfforts { get; } = ["", "minimal", "low", "medium", "high", "xhigh", "max"];
     public static IReadOnlyList<string> CodexSandboxes { get; } = ["", "read-only", "workspace-write"];
+    public static IReadOnlyList<string> CodexWindowsSandboxes { get; } = ["", "elevated", "unelevated"];
+    public bool IsWindowsHost => OperatingSystem.IsWindows();
     public static IReadOnlyList<string> CodexApprovalPolicies { get; } = ["", "untrusted", "on-request", "never"];
 
     private CodexSessionOptions _codex = new();
@@ -386,18 +392,21 @@ public sealed class SessionEditorViewModel : ObservableObject
         return options;
     }
 
-    public string CodexConnection
+    public string CodexConnection => BuildCodexConnection(QuotePosix);
+    public string CodexPowerShellConnection => BuildCodexConnection(value => "'" + value.Replace("'", "''") + "'");
+
+    private string BuildCodexConnection(Func<string, string> quotePath)
     {
-        get
-        {
-            var options = BuildCodexOptions();
-            var resume = Guid.TryParse(options.ThreadId, out var thread)
-                ? ("resume ", $" {thread:D}")
-                : options.ContinuePrevious ? ("resume ", " --last") : ("", "");
-            return $"ssh -N -o ExitOnForwardFailure=yes -L {options.Port}:127.0.0.1:{options.Port} user@host\n" +
-                   $"codex {resume.Item1}--remote {options.Endpoint} --remote-auth-token-env LIVECLAUDE_CODEX_TOKEN --cd \"HOST_PROJECT_PATH\"{resume.Item2}";
-        }
+        var options = BuildCodexOptions();
+        var (command, resume) = Guid.TryParse(options.ThreadId, out var thread)
+            ? ("resume ", $" {thread:D}")
+            : options.ContinuePrevious ? ("resume ", " --last") : ("", "");
+        var directory = string.IsNullOrWhiteSpace(Directory) ? "HOST_PROJECT_PATH" : Directory.Trim();
+        return $"ssh -N -o ExitOnForwardFailure=yes -L {options.Port}:127.0.0.1:{options.Port} user@host\n" +
+               $"codex {command}--remote {options.Endpoint} --remote-auth-token-env LIVECLAUDE_CODEX_TOKEN --cd {quotePath(directory)}{resume}";
     }
+
+    private static string QuotePosix(string value) => "'" + value.Replace("'", "'\\''") + "'";
 
     public string CommandPreview
     {
@@ -409,7 +418,10 @@ public sealed class SessionEditorViewModel : ObservableObject
                 var product = ProductHost.Get(config.ProductId);
                 var app = _appConfig?.Invoke() ?? new AppConfig();
                 var plan = ManagedCli.PrepareLaunch(product.Id, product.BuildLaunch(config, app, new LaunchContext()));
-                return PlatformLoader.Current.Processes.FormatCommandLine(plan.ExecutablePath, plan.Arguments);
+                var command = PlatformLoader.Current.Processes.FormatCommandLine(plan.ExecutablePath, plan.Arguments);
+                return config.ProductId == ProductIds.Codex && !string.IsNullOrEmpty(plan.WorkingDirectory)
+                    ? $"Working directory: {plan.WorkingDirectory}{Environment.NewLine}{command}"
+                    : command;
             }
             catch (Exception ex)
             {
@@ -569,6 +581,7 @@ public sealed class SessionEditorViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(CommandPreview));
         OnPropertyChanged(nameof(CodexConnection));
+        OnPropertyChanged(nameof(CodexPowerShellConnection));
     }
 
     private static List<string> ParseWorkerDirs(string raw) =>

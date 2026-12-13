@@ -17,8 +17,10 @@ public sealed class CodexSessionOptions
     public string Model { get; set; } = "";
     public string Effort { get; set; } = "";
     public string SandboxMode { get; set; } = "";
+    public string WindowsSandbox { get; set; } = "";
     public string ApprovalPolicy { get; set; } = "";
     public List<string> ExtraDirectories { get; set; } = [];
+    public bool UseLocalWorktree { get; set; }
     public bool ContinuePrevious { get; set; }
     public string ThreadId { get; set; } = "";
 
@@ -35,6 +37,7 @@ public sealed class CodexSessionOptions
     public bool HasSameServerOptions(CodexSessionOptions other) =>
         UseNativeRemoteControl == other.UseNativeRemoteControl &&
         Port == other.Port && TokenFile == other.TokenFile && Model == other.Model &&
-        Effort == other.Effort && SandboxMode == other.SandboxMode && ApprovalPolicy == other.ApprovalPolicy &&
+        Effort == other.Effort && SandboxMode == other.SandboxMode && WindowsSandbox == other.WindowsSandbox &&
+        ApprovalPolicy == other.ApprovalPolicy &&
         ExtraDirectories.SequenceEqual(other.ExtraDirectories, StringComparer.Ordinal);
 }

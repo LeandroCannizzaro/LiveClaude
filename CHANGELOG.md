@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-13
+
+### Fixed
+
+- Codex command previews show the server working directory and include the configured host path in remote CLI commands.
+- Codex session defaults are passed through to the server and local client. Windows users can select the Codex sandbox implementation.
+
+### Added
+
+- Open local Codex in the project directory or in a separate Git worktree.
+- Document how to select a project and workspace mode in the official Codex mobile client.
+
 ## [2.3.0] - 2026-12-13
 
 ### Added
