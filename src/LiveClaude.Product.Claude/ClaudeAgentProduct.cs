@@ -21,12 +21,12 @@ public sealed class ClaudeAgentProduct : IAgentProduct, IAgentAuth
     public bool SupportsInteractiveLogin => true;
 
     public string? ResolveExecutable(AppConfig appConfig) =>
-        ClaudeLocator.Locate(appConfig.Products.Claude.Path)?.Path;
+        ManagedCli.Resolve(Id, appConfig.Products.Claude,
+            path => ClaudeLocator.Locate(path)?.Path);
 
     public IReadOnlyList<DiscoveredCli> ListInstalls(AppConfig appConfig) =>
-        ClaudeLocator.FindAll(appConfig.Products.Claude.Path)
-            .Select(i => new DiscoveredCli(i.Path, i.Version, i.Source))
-            .ToList();
+        ManagedCli.List(Id, ClaudeLocator.FindAll(appConfig.Products.Claude.Path)
+            .Select(i => new DiscoveredCli(i.Path, i.Version, i.Source)));
 
     public string? Validate(SessionConfig session, AppConfig appConfig) =>
         session.ValidateClaudeOptions();
@@ -67,9 +67,6 @@ public sealed class ClaudeAgentProduct : IAgentProduct, IAgentAuth
 
         return new AgentAuthState(AgentAuthStatus.SignedIn, null);
     }
-
-    public bool ShouldOfferLogin(AppConfig appConfig) =>
-        appConfig.Products.Claude.OfferLoginWhenRequired;
 
     public LaunchPlan? BuildLoginLaunch(AppConfig appConfig, string workingDirectory)
     {

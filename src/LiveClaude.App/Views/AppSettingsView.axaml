@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:LiveClaude.App.Views"
              x:Class="LiveClaude.App.Views.AppSettingsView"
              Background="{DynamicResource SurfaceBrush}">
   <Grid Margin="20" RowDefinitions="Auto,*">
@@ -84,12 +85,13 @@
                   <TextBlock Text="Claude Code CLI" FontSize="15" FontWeight="SemiBold" />
                   <TextBlock Classes="mono" FontSize="11" Margin="0,4,0,6" TextWrapping="Wrap"
                              Text="Prefer a stable native install: the copy bundled with the Claude desktop app lives in a versioned folder whose path changes on every update." />
-                  <TextBlock Text="Path (leave empty to auto-detect)" Classes="field" />
+                  <TextBlock Text="External executable path (optional)" Classes="field" />
                   <TextBox Text="{Binding ClaudePath}" />
+                  <TextBlock Text="CLI source" Classes="field" />
+                  <ComboBox ItemsSource="{Binding CliSources}" SelectedItem="{Binding ClaudeCliSource, Mode=TwoWay}" />
+                  <Button Content="Install or update managed CLI" Tag="claude" Click="OnInstallManagedCli" HorizontalAlignment="Left" />
                   <CheckBox Content="Track which environment each Claude server registers (needs Anthropic API)"
                             IsChecked="{Binding TrackEnvironments}" Margin="0,12,0,0" />
-                  <CheckBox Content="Offer sign-in when Claude credentials are missing or expired"
-                            IsChecked="{Binding ClaudeOfferLoginWhenRequired}" Margin="0,8,0,0" />
                   <Button Content="Sign in with Claude Code…" HorizontalAlignment="Left" Margin="0,12,0,0"
                           Click="OnSignInClaude" />
                 </StackPanel>
@@ -124,16 +126,17 @@
                   <TextBlock Text="Cursor Agent CLI" FontSize="15" FontWeight="SemiBold" />
                   <TextBlock Classes="mono" FontSize="11" Margin="0,4,0,6" TextWrapping="Wrap"
                              Text="My Machines worker (`agent worker start`). Auth: existing agent login, API key file, or auth token file." />
-                  <TextBlock Text="Path (leave empty to auto-detect)" Classes="field" />
+                  <TextBlock Text="External executable path (optional)" Classes="field" />
                   <TextBox Text="{Binding CursorPath}" />
+                  <TextBlock Text="CLI source" Classes="field" />
+                  <ComboBox ItemsSource="{Binding CliSources}" SelectedItem="{Binding CursorCliSource, Mode=TwoWay}" />
+                  <Button Content="Install or update managed CLI" Tag="cursor" Click="OnInstallManagedCli" HorizontalAlignment="Left" />
                   <TextBlock Text="API key file (optional)" Classes="field" />
                   <TextBox Text="{Binding CursorApiKeyPath}" />
                   <TextBlock Text="Auth token file (optional)" Classes="field" />
                   <TextBox Text="{Binding CursorAuthTokenFile}" />
                   <CheckBox Content="Auto-patch Windows better-sqlite3 before starting a worker"
                             IsChecked="{Binding CursorAutoPatchWindowsSqlite}" Margin="0,10,0,0" />
-                  <CheckBox Content="Offer sign-in when Cursor reports login is required"
-                            IsChecked="{Binding CursorOfferLoginWhenRequired}" Margin="0,6,0,0" />
                   <Button Content="Sign in with Cursor…" HorizontalAlignment="Left" Margin="0,10,0,0"
                           Click="OnSignInCursor" />
                 </StackPanel>
@@ -168,10 +171,11 @@
                   <TextBlock Text="Antigravity CLI" FontSize="15" FontWeight="SemiBold" />
                   <TextBlock Classes="mono" FontSize="11" Margin="0,4,0,6" TextWrapping="Wrap"
                              Text="Google Antigravity CLI (`agy --remote-control`). Uses the OS keyring or interactive OAuth sign-in." />
-                  <TextBlock Text="Path (leave empty to auto-detect)" Classes="field" />
+                  <TextBlock Text="External executable path (optional)" Classes="field" />
                   <TextBox Text="{Binding AntigravityPath}" />
-                  <CheckBox Content="Offer sign-in when Antigravity reports login is required"
-                            IsChecked="{Binding AntigravityOfferLoginWhenRequired}" Margin="0,12,0,0" />
+                  <TextBlock Text="CLI source" Classes="field" />
+                  <ComboBox ItemsSource="{Binding CliSources}" SelectedItem="{Binding AntigravityCliSource, Mode=TwoWay}" />
+                  <Button Content="Install or update managed CLI" Tag="antigravity" Click="OnInstallManagedCli" HorizontalAlignment="Left" />
                   <Button Content="Sign in with Antigravity…" HorizontalAlignment="Left" Margin="0,12,0,0"
                           Click="OnSignInAntigravity" />
                 </StackPanel>
@@ -190,6 +194,43 @@
                             </TextBlock>
                           </StackPanel>
                           <Button Grid.Column="1" Content="Use" Click="OnUseAntigravityInstall" Tag="{Binding Path}" Classes="small" Margin="0" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Grid>
+            </Border>
+          </TabItem>
+          <TabItem Header="OpenAI Codex">
+            <Border Classes="card" Margin="0,10,0,0" VerticalAlignment="Top">
+              <Grid ColumnDefinitions="*,16,*">
+                <StackPanel Grid.Column="0">
+                  <TextBlock Text="Codex CLI" FontSize="15" FontWeight="SemiBold" />
+                  <TextBlock Text="External executable path (optional)" Classes="field" />
+                  <TextBox Text="{Binding CodexPath}" />
+                  <TextBlock Text="CLI source" Classes="field" />
+                  <ComboBox ItemsSource="{Binding CliSources}" SelectedItem="{Binding CodexCliSource, Mode=TwoWay}" />
+                  <Button Content="Install or update managed CLI" Tag="codex" Click="OnInstallManagedCli" HorizontalAlignment="Left" />
+                  <CheckBox Content="Use device-code sign-in" IsChecked="{Binding CodexDeviceLogin}" />
+                  <Button Content="Sign in to Codex CLI…" Click="OnSignInCodex" HorizontalAlignment="Left" />
+                  <views:CodexMobilePairing Margin="0,12,0,0" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="Detected Codex installations" Classes="field" />
+                  <ItemsControl ItemsSource="{Binding DetectedCodexInstalls}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+                          <StackPanel>
+                            <TextBlock Text="{Binding Path}" Classes="mono" TextWrapping="Wrap" />
+                            <TextBlock Classes="mono" FontSize="11">
+                              <Run Text="{Binding Version}" />
+                              <Run Text=" — " />
+                              <Run Text="{Binding Source}" />
+                            </TextBlock>
+                          </StackPanel>
+                          <Button Grid.Column="1" Content="Use" Click="OnUseCodexInstall" Tag="{Binding Path}" Classes="small" />
                         </Grid>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>

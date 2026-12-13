@@ -8,6 +8,29 @@ namespace LiveClaude.Tests;
 public class ConfigMigrationTests
 {
     [Fact]
+    public void ExistingExplicitCliPathStaysExternalAcrossConfigurationClones()
+    {
+        var config = System.Text.Json.JsonSerializer.Deserialize<AppConfig>(
+            """{"Products":{"Codex":{"Path":"custom-codex"}}}""")!;
+
+        var settings = config.Clone().Products.Codex;
+        Assert.Equal(CliSource.External, settings.EffectiveSource);
+        Assert.Equal("custom-codex", settings.Path);
+
+        settings.Source = CliSource.Managed;
+        Assert.Equal(CliSource.Managed, settings.EffectiveSource);
+    }
+
+    [Fact]
+    public void ExplicitExternalCliDoesNotSilentlyUseAnUnrelatedExecutable()
+    {
+        var settings = new ClaudeProductSettings { Path = "custom-claude" };
+
+        Assert.Null(ManagedCli.Resolve(ProductIds.Claude, settings, _ => "different-claude"));
+        Assert.Equal("custom-claude", ManagedCli.Resolve(ProductIds.Claude, settings, path => path));
+    }
+
+    [Fact]
     public void V1ClaudePathAndSessionsMigrateToProducts()
     {
         var config = new AppConfig { Version = 1 };

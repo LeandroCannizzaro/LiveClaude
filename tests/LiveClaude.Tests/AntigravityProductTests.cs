@@ -130,10 +130,9 @@ public class AntigravityProductTests
             }
 
             var product = new AntigravityAgentProduct();
-            var config = new AppConfig { Products = { Antigravity = { Path = exe, OfferLoginWhenRequired = false } } };
+            var config = new AppConfig { Products = { Antigravity = { Path = exe } } };
 
             Assert.Equal(AgentAuthStatus.Unknown, product.GetAuthState(config).Status);
-            Assert.False(product.ShouldOfferLogin(config));
 
             var loginPlan = product.BuildLoginLaunch(config, Path.GetTempPath());
             Assert.NotNull(loginPlan);

@@ -1,4 +1,4 @@
-﻿<Window xmlns="https://github.com/avaloniaui"
+<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="LiveClaude.App.Views.AboutWindow"
         Title="About LiveClaude"
@@ -25,7 +25,7 @@
           <TextBlock Text="LiveClaude" FontSize="22" FontWeight="Bold" />
           <TextBlock Name="VersionText" Classes="mono" Margin="0,4,0,0" />
           <TextBlock Classes="mono" FontSize="11" Margin="0,4,0,0"
-                     Text="Multi-product supervisor: Claude Code · Cursor · Antigravity" />
+                     Text="Multi-product supervisor: Claude Code · Cursor · Antigravity · OpenAI Codex" />
         </StackPanel>
       </Grid>
 

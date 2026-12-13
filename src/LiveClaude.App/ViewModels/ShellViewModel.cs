@@ -31,7 +31,6 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
     private string _claudeInfo = "";
     private bool _isConnected;
     private int _selectedTabIndex;
-    private bool _loginOfferDone;
     private AvailableUpdate? _availableUpdate;
     private bool _isCheckingUpdates;
     private bool _isInstallingUpdate;
@@ -41,14 +40,14 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
 
     public ShellViewModel()
     {
-        Editor = new SessionEditorViewModel();
+        Editor = new SessionEditorViewModel(() => _config);
         Editor.LoadNew();
         Hosting = new HostingViewModel();
         Theme = new ThemeEditorViewModel();
         Login = new InteractiveLoginHost(
             () => _config,
-            (directory, arguments, executable) =>
-                MainWindow.Current?.OpenInteractiveTerminal(directory, arguments, executable));
+            (directory, arguments, executable, environment) =>
+                MainWindow.Current?.OpenInteractiveTerminal(directory, arguments, executable, environment));
 
         Environments = new EnvironmentsViewModel(
             () => Instances.Select(i => i.Snapshot).ToList(),
@@ -186,13 +185,59 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
 
     #region Settings surface
 
+    public IReadOnlyList<CliSource> CliSources { get; } = Enum.GetValues<CliSource>();
+
+    public CliSource ClaudeCliSource
+    {
+        get => _config.Products.Claude.EffectiveSource;
+        set => SetCliSource(_config.Products.Claude, value);
+    }
+
+    public CliSource CursorCliSource
+    {
+        get => _config.Products.Cursor.EffectiveSource;
+        set => SetCliSource(_config.Products.Cursor, value);
+    }
+
+    public CliSource AntigravityCliSource
+    {
+        get => _config.Products.Antigravity.EffectiveSource;
+        set => SetCliSource(_config.Products.Antigravity, value);
+    }
+
+    public CliSource CodexCliSource
+    {
+        get => _config.Products.Codex.EffectiveSource;
+        set => SetCliSource(_config.Products.Codex, value);
+    }
+
+    private void SetCliSource(CliProductSettings settings, CliSource source,
+        [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
+    {
+        settings.Source = source;
+        if (source == CliSource.Automatic)
+        {
+            settings.Path = null;
+            OnPropertyChanged(nameof(ClaudePath));
+            OnPropertyChanged(nameof(CursorPath));
+            OnPropertyChanged(nameof(AntigravityPath));
+            OnPropertyChanged(nameof(CodexPath));
+        }
+
+        OnPropertyChanged(propertyName);
+    }
+
     public string ClaudePath
     {
         get => _config.Products.Claude.Path ?? "";
         set
         {
-            _config.Products.Claude.Path = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            var settings = _config.Products.Claude;
+            settings.Path = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            if (settings.Path is not null)
+                settings.Source = CliSource.External;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(ClaudeCliSource));
         }
     }
 
@@ -201,8 +246,12 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
         get => _config.Products.Cursor.Path ?? "";
         set
         {
-            _config.Products.Cursor.Path = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            var settings = _config.Products.Cursor;
+            settings.Path = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            if (settings.Path is not null)
+                settings.Source = CliSource.External;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(CursorCliSource));
         }
     }
 
@@ -232,32 +281,39 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
         set { _config.Products.Cursor.AutoPatchWindowsSqlite = value; OnPropertyChanged(); }
     }
 
-    public bool ClaudeOfferLoginWhenRequired
+    public string CodexPath
     {
-        get => _config.Products.Claude.OfferLoginWhenRequired;
-        set { _config.Products.Claude.OfferLoginWhenRequired = value; OnPropertyChanged(); }
+        get => _config.Products.Codex.Path ?? "";
+        set
+        {
+            var settings = _config.Products.Codex;
+            settings.Path = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            if (settings.Path is not null)
+                settings.Source = CliSource.External;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CodexCliSource));
+        }
     }
 
-    public bool CursorOfferLoginWhenRequired
+    public bool CodexDeviceLogin
     {
-        get => _config.Products.Cursor.OfferLoginWhenRequired;
-        set { _config.Products.Cursor.OfferLoginWhenRequired = value; OnPropertyChanged(); }
+        get => _config.Products.Codex.DeviceLogin;
+        set { _config.Products.Codex.DeviceLogin = value; OnPropertyChanged(); }
     }
+
 
     public string AntigravityPath
     {
         get => _config.Products.Antigravity.Path ?? "";
         set
         {
-            _config.Products.Antigravity.Path = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            var settings = _config.Products.Antigravity;
+            settings.Path = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            if (settings.Path is not null)
+                settings.Source = CliSource.External;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(AntigravityCliSource));
         }
-    }
-
-    public bool AntigravityOfferLoginWhenRequired
-    {
-        get => _config.Products.Antigravity.OfferLoginWhenRequired;
-        set { _config.Products.Antigravity.OfferLoginWhenRequired = value; OnPropertyChanged(); }
     }
 
     public int BackoffInitialSeconds
@@ -335,6 +391,8 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
 
     public IReadOnlyList<DiscoveredCli> DetectedCursorInstalls { get; private set; } = [];
 
+    public IReadOnlyList<DiscoveredCli> DetectedCodexInstalls { get; private set; } = [];
+
     public IReadOnlyList<DiscoveredCli> DetectedAntigravityInstalls { get; private set; } = [];
 
     #endregion
@@ -406,12 +464,6 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
         await RefreshAsync();
         await Hosting.RefreshAsync();
 
-        if (!_loginOfferDone)
-        {
-            _loginOfferDone = true;
-            await Login.OfferPendingLoginsAsync();
-        }
-
         _ = CheckForUpdatesAsync(userInitiated: false);
     }
 
@@ -460,28 +512,41 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
         "Everything the supervised server printed, with escape sequences stripped. " +
         $"Full files live under {ConfigStore.LogDirectory}.";
 
+    public void RefreshCliInstalls()
+    {
+        DetectedClaudeInstalls = ProductHost.TryGet(ProductIds.Claude)?.ListInstalls(_config) ?? [];
+        DetectedCursorInstalls = ProductHost.TryGet(ProductIds.Cursor)?.ListInstalls(_config) ?? [];
+        DetectedCodexInstalls = ProductHost.TryGet(ProductIds.Codex)?.ListInstalls(_config) ?? [];
+        DetectedAntigravityInstalls = ProductHost.TryGet(ProductIds.Antigravity)?.ListInstalls(_config) ?? [];
+        OnPropertyChanged(nameof(DetectedClaudeInstalls));
+        OnPropertyChanged(nameof(DetectedCursorInstalls));
+        OnPropertyChanged(nameof(DetectedCodexInstalls));
+        OnPropertyChanged(nameof(DetectedAntigravityInstalls));
+    }
+
     public async Task RefreshAsync()
     {
         if (_api is null)
             return;
 
         _config = await _api.GetConfigAsync();
-        DetectedClaudeInstalls = ProductHost.TryGet(ProductIds.Claude)?.ListInstalls(_config) ?? [];
-        DetectedCursorInstalls = ProductHost.TryGet(ProductIds.Cursor)?.ListInstalls(_config) ?? [];
-        DetectedAntigravityInstalls = ProductHost.TryGet(ProductIds.Antigravity)?.ListInstalls(_config) ?? [];
+        RefreshCliInstalls();
 
         var status = await _api.GetStatusAsync();
         OnStatusChanged(status);
 
+        OnPropertyChanged(nameof(ClaudeCliSource));
+        OnPropertyChanged(nameof(CursorCliSource));
+        OnPropertyChanged(nameof(AntigravityCliSource));
+        OnPropertyChanged(nameof(CodexCliSource));
         OnPropertyChanged(nameof(ClaudePath));
         OnPropertyChanged(nameof(CursorPath));
         OnPropertyChanged(nameof(CursorApiKeyPath));
         OnPropertyChanged(nameof(CursorAuthTokenFile));
         OnPropertyChanged(nameof(CursorAutoPatchWindowsSqlite));
-        OnPropertyChanged(nameof(ClaudeOfferLoginWhenRequired));
-        OnPropertyChanged(nameof(CursorOfferLoginWhenRequired));
+        OnPropertyChanged(nameof(CodexPath));
+        OnPropertyChanged(nameof(CodexDeviceLogin));
         OnPropertyChanged(nameof(AntigravityPath));
-        OnPropertyChanged(nameof(AntigravityOfferLoginWhenRequired));
         OnPropertyChanged(nameof(BackoffInitialSeconds));
         OnPropertyChanged(nameof(BackoffMaxSeconds));
         OnPropertyChanged(nameof(BackoffMaxRestarts));
@@ -494,9 +559,6 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
         OnPropertyChanged(nameof(GracefulStopSeconds));
         OnPropertyChanged(nameof(TrackEnvironments));
         OnPropertyChanged(nameof(ShowEnvironmentsTab));
-        OnPropertyChanged(nameof(DetectedClaudeInstalls));
-        OnPropertyChanged(nameof(DetectedCursorInstalls));
-        OnPropertyChanged(nameof(DetectedAntigravityInstalls));
         Theme.LoadFrom(_config.Theme);
     }
 
@@ -540,14 +602,27 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
         var session = Editor.ToConfig();
         var error = session.Validate()
                     ?? ProductHost.TryGet(session.ProductId)?.Validate(session, _config);
+        if (error is null && session.ProductId == ProductIds.Codex && !session.Codex.UseNativeRemoteControl &&
+            _config.Sessions.Any(s => s.Id != session.Id && s.Enabled && session.Enabled &&
+                                      s.ProductId == ProductIds.Codex && !s.Codex.UseNativeRemoteControl &&
+                                      s.Codex.Port == session.Codex.Port))
+            error = "Another enabled Codex session uses this port.";
+
         if (error is not null)
         {
             await Dialogs.ShowWarningAsync(error, "Session not saved");
             return;
         }
 
-        await _api.UpsertSessionAsync(session);
-        Editor.LoadFrom(session);
+        try
+        {
+            Editor.LoadFrom(await _api.UpsertSessionAsync(session));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            await Dialogs.ShowWarningAsync(ex.Message, "Session not saved");
+            return;
+        }
         await RefreshAsync();
     }
 

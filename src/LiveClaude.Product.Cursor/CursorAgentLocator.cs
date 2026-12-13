@@ -1,4 +1,5 @@
 using LiveClaude.Abstractions;
+using LiveClaude.Core.Products;
 
 namespace LiveClaude.Product.Cursor;
 
@@ -54,7 +55,7 @@ public static class CursorAgentLocator
                 foreach (var versionDir in Directory.EnumerateDirectories(versionsRoot)
                              .OrderByDescending(d => Path.GetFileName(d), StringComparer.OrdinalIgnoreCase))
                 {
-                    foreach (var name in new[] { "agent.cmd", "agent.exe", "agent" })
+                    foreach (var name in new[] { "cursor-agent.exe", "agent.exe", "cursor-agent.cmd", "agent.cmd", "agent" })
                     {
                         var candidate = Path.Combine(versionDir, name);
                         if (File.Exists(candidate))
@@ -72,6 +73,7 @@ public static class CursorAgentLocator
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             foreach (var relative in new[]
                      {
+                         Path.Combine(".local", "bin", "cursor-agent"),
                          Path.Combine(".local", "bin", "agent"),
                          Path.Combine(".cursor", "bin", "agent"),
                          Path.Combine(".cursor-agent", "agent")
@@ -109,8 +111,11 @@ public static class CursorAgentLocator
     {
         try
         {
-            var result = PlatformLoader.Current.Processes
-                .RunAsync(executablePath, ["--version"])
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            var plan = ManagedCli.PrepareLaunch(ProductIds.Cursor,
+                new LaunchPlan(executablePath, ["--version"], Environment.CurrentDirectory, new Dictionary<string, string>()));
+            var result = ProcessRunner
+                .RunAsync(plan.ExecutablePath, plan.Arguments, plan.WorkingDirectory, timeout.Token, plan.Environment)
                 .GetAwaiter().GetResult();
             if (result.ExitCode != 0)
                 return null;
@@ -152,8 +157,8 @@ public static class CursorAgentLocator
         var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
         var parts = pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var names = OperatingSystem.IsWindows()
-            ? new[] { "agent.cmd", "agent.exe", "agent.ps1", "agent" }
-            : new[] { "agent" };
+            ? new[] { "cursor-agent.exe", "agent.exe", "cursor-agent.cmd", "agent.cmd", "agent.ps1", "agent" }
+            : new[] { "cursor-agent", "agent" };
 
         foreach (var dir in parts)
         {

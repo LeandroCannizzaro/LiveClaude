@@ -11,7 +11,8 @@ param(
     [Parameter(Mandatory)] [string] $X64Sha256,
     [Parameter(Mandatory)] [string] $Arm64Sha256,
     [string] $OutputDirectory = "$PSScriptRoot/../../artifacts/winget",
-    [string] $ReleaseBaseUrl = 'https://github.com/LeandroCannizzaro/LiveClaude/releases/download'
+    [string] $ReleaseBaseUrl = 'https://github.com/LeandroCannizzaro/LiveClaude/releases/download',
+    [string] $ReleaseDate = (Get-Date -Format 'yyyy-MM-dd')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,7 +24,7 @@ $replacements = @{
     '{X64_SHA256}'   = $X64Sha256.ToUpperInvariant()
     '{ARM64_SHA256}' = $Arm64Sha256.ToUpperInvariant()
     '{BASE_URL}'     = $ReleaseBaseUrl
-    '{RELEASE_DATE}' = (Get-Date -Format 'yyyy-MM-dd')
+    '{RELEASE_DATE}' = $ReleaseDate
 }
 
 Get-ChildItem -Path $PSScriptRoot -Filter '*.template.yaml' | ForEach-Object {

@@ -109,13 +109,20 @@ public sealed class InstanceViewModel : ObservableObject
                     : $"remote-control · {mode} · {_config.Antigravity.Model}");
             }
 
+            else if (_config is { ProductId: ProductIds.Codex } codex)
+            {
+                parts.Add(codex.Codex.UseNativeRemoteControl ? "Codex Remote Control" : $"CLI remote preview · localhost:{codex.Codex.Port}");
+            }
+
             return string.Join("   ·   ", parts);
         }
     }
 
-    public string? SessionUrl => _snapshot.SessionUrl;
+    public string? SessionUrl => ProductId == ProductIds.Codex ? null : _snapshot.SessionUrl;
 
-    public bool HasSessionUrl => !string.IsNullOrWhiteSpace(_snapshot.SessionUrl);
+    public bool HasSessionUrl => !string.IsNullOrWhiteSpace(SessionUrl);
+
+    public bool CanAttachServerTerminal => ProductId != ProductIds.Codex;
 
     public string? Message => _snapshot.AttentionReason ?? _snapshot.LastError ?? _snapshot.LastOutput;
 
@@ -135,7 +142,8 @@ public sealed class InstanceViewModel : ObservableObject
     public string WorktreeSummary =>
         $"{Worktrees.Count} worktrees · {BranchCount} branch{(BranchCount == 1 ? "" : "es")}";
 
-    public bool CanStart => _snapshot.State is InstanceState.Stopped or InstanceState.Failed or InstanceState.Disabled;
+    public bool CanStart => _snapshot.State is InstanceState.Stopped or InstanceState.Failed or InstanceState.Disabled ||
+                            (ProductId == ProductIds.Codex && NeedsSignIn);
 
     public bool CanStop => _snapshot.State is not InstanceState.Stopped and not InstanceState.Disabled;
 
@@ -152,6 +160,7 @@ public sealed class InstanceViewModel : ObservableObject
         OnPropertyChanged(nameof(Details));
         OnPropertyChanged(nameof(SessionUrl));
         OnPropertyChanged(nameof(HasSessionUrl));
+        OnPropertyChanged(nameof(CanAttachServerTerminal));
         OnPropertyChanged(nameof(Message));
         OnPropertyChanged(nameof(HasMessage));
         OnPropertyChanged(nameof(Worktrees));

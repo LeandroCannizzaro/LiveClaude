@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
 PackageIdentifier: LeandroCannizzaro.LiveClaude
 PackageVersion: "{VERSION}"
 MinimumOSVersion: 10.0.17763.0
@@ -9,6 +9,9 @@ NestedInstallerFiles:
     PortableCommandAlias: liveclaude
   - RelativeFilePath: LiveClaude.Service.exe
     PortableCommandAlias: liveclaude-service
+Dependencies:
+  PackageDependencies:
+    - PackageIdentifier: Microsoft.DotNet.Runtime.10
 UpgradeBehavior: install
 ReleaseDate: "{RELEASE_DATE}"
 Installers:
@@ -19,4 +22,4 @@ Installers:
     InstallerUrl: "{BASE_URL}/v{VERSION}/LiveClaude-{VERSION}-win-arm64.zip"
     InstallerSha256: "{ARM64_SHA256}"
 ManifestType: installer
-ManifestVersion: 1.6.0
+ManifestVersion: 1.12.0

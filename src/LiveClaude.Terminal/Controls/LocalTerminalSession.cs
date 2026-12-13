@@ -26,7 +26,8 @@ public sealed class LocalTerminalSession : IDisposable
 
     public event Action<int>? Exited;
 
-    public void Start(string executablePath, IReadOnlyList<string> arguments, string workingDirectory)
+    public void Start(string executablePath, IReadOnlyList<string> arguments, string workingDirectory,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
         Stop();
 
@@ -35,6 +36,7 @@ public sealed class LocalTerminalSession : IDisposable
             ExecutablePath = executablePath,
             Arguments = arguments,
             WorkingDirectory = workingDirectory,
+            Environment = environment,
             Columns = (short)Math.Max(20, _view.Columns),
             Rows = (short)Math.Max(5, _view.Rows)
         });

@@ -1,4 +1,5 @@
 using LiveClaude.Abstractions;
+using LiveClaude.App;
 using LiveClaude.Core.Model;
 using LiveClaude.Core.Products;
 using LiveClaude.Product.Claude;
@@ -98,16 +99,40 @@ public class AgentAuthTests
         Assert.Equal(AgentAuthStatus.Unknown, state.Status);
     }
 
-    [Fact]
-    public void ShouldOfferLoginFollowsProductSettings()
+    [Theory]
+    [InlineData(ProductIds.Codex)]
+    [InlineData(ProductIds.Antigravity)]
+    public async Task InteractiveLoginUsesSelectedProviderAndSessionEnvironment(string productId)
     {
-        var claude = new ClaudeAgentProduct();
-        var cursor = new CursorAgentProduct();
+        var config = new AppConfig();
+        var codex = CreateTempExecutable("codex-terminal");
+        var antigravity = CreateTempExecutable("agy-terminal");
+        try
+        {
+            config.Products.Codex.Path = codex;
+            config.Products.Antigravity.Path = antigravity;
+            var expectedExecutable = productId == ProductIds.Codex ? codex : antigravity;
+            string[] expectedArguments = productId == ProductIds.Codex ? ["login"] : [];
+            var directory = Path.GetTempPath();
+            var opened = false;
+            var host = new InteractiveLoginHost(() => config, (cwd, args, executable, environment) =>
+            {
+                opened = true;
+                Assert.Equal(directory, cwd);
+                Assert.Equal(expectedExecutable, executable);
+                Assert.Equal(expectedArguments, args);
+                Assert.Equal(directory, environment?["CODEX_HOME"]);
+            });
 
-        Assert.True(claude.ShouldOfferLogin(new AppConfig { Products = { Claude = { OfferLoginWhenRequired = true } } }));
-        Assert.False(claude.ShouldOfferLogin(new AppConfig { Products = { Claude = { OfferLoginWhenRequired = false } } }));
-        Assert.True(cursor.ShouldOfferLogin(new AppConfig { Products = { Cursor = { OfferLoginWhenRequired = true } } }));
-        Assert.False(cursor.ShouldOfferLogin(new AppConfig { Products = { Cursor = { OfferLoginWhenRequired = false } } }));
+            Assert.True(await host.StartLoginAsync(productId, directory,
+                new Dictionary<string, string> { ["CODEX_HOME"] = directory }));
+            Assert.True(opened);
+        }
+        finally
+        {
+            File.Delete(codex);
+            File.Delete(antigravity);
+        }
     }
 
     private static string CreateTempExecutable(string prefix)

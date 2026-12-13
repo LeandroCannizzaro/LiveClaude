@@ -4,11 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>LiveClaude — User Manual &amp; Documentation</title>
-  <meta name="description" content="Complete user manual for LiveClaude: multi-product Remote Control &amp; worker supervisor for Claude Code, Cursor My Machines, and Antigravity across Windows, Linux, and macOS." />
+  <meta name="description" content="Complete user manual for LiveClaude: multi-product Remote Control &amp; worker supervisor for Claude Code, Cursor My Machines, Antigravity, and OpenAI Codex across Windows, Linux, and macOS." />
   <link rel="stylesheet" href="styles.css" />
   <link rel="icon" href="assets/favicon.ico" />
   <meta property="og:title" content="LiveClaude — User Manual" />
-  <meta property="og:description" content="Keep Claude Code, Cursor, and Antigravity Remote Control servers alive across crashes, sign-ins, and reboots on Windows, Linux, and macOS." />
+  <meta property="og:description" content="Keep Claude Code, Cursor, Antigravity, and Codex servers alive across crashes, sign-ins, and reboots on Windows, Linux, and macOS." />
   <meta property="og:image" content="assets/dashboard.png" />
   <meta property="og:type" content="website" />
 </head>
@@ -96,7 +96,7 @@
         <figure class="carousel-slide" data-title="Dashboard" data-desc="Live status of all supervised sessions, product badges, session URLs, and quick Start/Stop/Terminal controls.">
           <img src="assets/dashboard.png" alt="LiveClaude Dashboard" />
         </figure>
-        <figure class="carousel-slide" data-title="Sessions" data-desc="No-scroll tabbed session editor for Claude Code, Cursor My Machines, and Antigravity with live command preview.">
+        <figure class="carousel-slide" data-title="Sessions" data-desc="No-scroll tabbed session editor for Claude Code, Cursor My Machines, Antigravity, and OpenAI Codex with live command preview.">
           <img src="assets/sessions.png" alt="LiveClaude Sessions editor" />
         </figure>
         <figure class="carousel-slide" data-title="Embedded Terminal" data-desc="Real ConPTY / POSIX PTY console inside the app for workspace trust prompts, /login, and live steering.">
@@ -196,7 +196,7 @@
       </div>
       <div class="step">
         <div class="n">2</div>
-        <div class="b"><b>Verify your product CLI</b> in <b>Settings → Products</b> (Claude Code <code>claude</code>, Cursor <code>agent</code>, or Antigravity <code>agy</code>). Leave the path blank to auto-detect, or click <b>Use</b> on a detected installation.</div>
+        <div class="b"><b>Choose a CLI source</b> in <b>Settings → Products</b>. <b>Automatic</b> reuses a detected installation or downloads a managed copy at first use. Choose <b>External</b> to enter a path, or click <b>Use</b> beside an installation.</div>
       </div>
       <div class="step">
         <div class="n">3</div>
@@ -204,7 +204,7 @@
       </div>
       <div class="step">
         <div class="n">4</div>
-        <div class="b"><b>Complete first-time trust / sign-in</b> if prompted: click <b>Trust this directory…</b> (Claude), <b>Sign in</b> on the Dashboard card, or open the <b>Terminal</b> tab to answer one-time CLI prompts.</div>
+        <div class="b"><b>Complete first-time trust / sign-in</b> if prompted: click <b>Trust this directory…</b>, <b>Sign in</b> on the Dashboard card, or open the <b>Terminal</b> tab to answer one-time CLI prompts.</div>
       </div>
       <div class="step">
         <div class="n">5</div>
@@ -232,7 +232,7 @@
         </tr>
         <tr>
           <td><strong>Agent CLIs</strong></td>
-          <td>At least one supported CLI installed and authenticated: <code>claude</code> (Claude Code), <code>agent</code> (Cursor CLI), or <code>agy</code> (Antigravity CLI).</td>
+          <td>Sign in to the provider you use. LiveClaude can install <code>claude</code>, <code>agent</code>, <code>agy</code>, or <code>codex</code>. Managed installation needs internet access on first use.</td>
         </tr>
       </table>
     </article>
@@ -363,7 +363,7 @@
     <article id="products" class="section">
       <div class="eyebrow">Providers</div>
       <h2>8. Supported Products</h2>
-      <p>LiveClaude isolates each agent CLI in its own product plugin. All three can run concurrently under the same supervisor.</p>
+      <p>LiveClaude isolates each agent CLI in its own product plugin. All four can run concurrently under the same supervisor.</p>
 
       <h3>A) Claude Code (<code>claude remote-control</code>)</h3>
       <table class="ref">
@@ -396,6 +396,10 @@
         <tr><td><strong>Conversation resume</strong></td><td><code>--continue</code> (default on) to resume the latest conversation, or <code>--conversation &lt;id&gt;</code> (takes precedence over <code>--continue</code>).</td></tr>
         <tr><td><strong>Security flags</strong></td><td><code>--sandbox</code>, <code>--dangerously-skip-permissions</code>, and raw <b>Extra arguments</b>.</td></tr>
       </table>
+      <h3>D) OpenAI Codex</h3>
+      <p>Enable <b>Use Codex Remote Control for official clients</b> in <b>Sessions &gt; Product Options</b> to run <code>codex remote-control --no-daemon</code>. Sign in with ChatGPT under the supervisor account and trust your project directory before starting the session.</p>
+      <p>For the authenticated CLI preview, turn that option off, choose an unused port, and save the session. LiveClaude generates the transport token file and shows the client command in <b>Command Preview</b>. Connect from another machine through an SSH tunnel to the loopback port.</p>
+      <p>For ChatGPT mobile pairing through the ChatGPT desktop app, use the pairing controls under <b>Settings &gt; Products &gt; OpenAI Codex</b>. The ChatGPT desktop app manages that connection.</p>
     </article>
 
     <!-- 9. Embedded Terminal -->
@@ -407,7 +411,7 @@
       </p>
       <ul>
         <li><strong>Attach to:</strong> pick any running supervised instance from the dropdown (or jump from the Dashboard's <b>Terminal</b> button) to watch its live output and send keystrokes.</li>
-        <li><strong>Directory + Open claude here:</strong> pick any local folder with <b>Browse…</b> and launch an interactive CLI session directly inside that directory.</li>
+        <li><strong>Directory + Open the selected product:</strong> pick any local folder with <b>Browse…</b> and launch an interactive CLI session directly inside that directory.</li>
         <li><strong>Sign in…:</strong> runs the selected product's interactive login command right inside the terminal.</li>
         <li><strong>Toolbar controls:</strong> <b>Stop</b>, <b>Clear</b>, <b>Copy screen</b>, <b>Paste</b>, and <b>Send Ctrl+C</b>.</li>
       </ul>
@@ -503,7 +507,14 @@
       </table>
 
       <h3>B) Products</h3>
-      <p>Configure per-product CLI paths, auto-detected installations (with one-click <b>Use</b>), interactive sign-in triggers, Claude environment tracking, Cursor API key / auth token files, and Cursor Windows SQLite auto-patching.</p>
+      <table class="ref">
+        <tr><th>CLI source</th><th>Behavior</th></tr>
+        <tr><td><strong>Automatic</strong></td><td>Reuse a detected CLI or install the managed version on first use.</td></tr>
+        <tr><td><strong>Managed</strong></td><td>Use the LiveClaude-managed copy. <b>Install or update managed CLI</b> downloads the version selected for this LiveClaude release.</td></tr>
+        <tr><td><strong>External</strong></td><td>Use the specified executable or detect an external installation when the path is empty. Paths saved by older versions continue to be honored.</td></tr>
+      </table>
+      <p>LiveClaude checks the package checksum before activation and stores managed versions in the local data directory of the account running the CLI. A system host running under another account installs its own copy. Sign in under the account that runs the session.</p>
+      <p>The Products tab also shows detected paths and versions and provides interactive sign-in, Claude environment tracking, and Cursor authentication and Windows SQLite settings.</p>
 
       <h3>C) Appearance (Theme Manager &amp; Color Picker)</h3>
       <p>

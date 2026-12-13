@@ -47,6 +47,25 @@
     <h1>Release Notes</h1>
     <p class="meta">Published releases of LiveClaude.</p>
 
+    <section id="v2.3.0" class="card">
+      <h2>v2.3.0</h2>
+      <div class="meta">Managed provider CLIs and OpenAI Codex sessions</div>
+      <ul>
+        <li><strong>Managed CLI installation:</strong> LiveClaude can install Claude Code, Cursor Agent, Antigravity, and Codex on first use. Select an existing installation or choose a managed copy in <b>Settings &gt; Products</b>.</li>
+        <li><strong>OpenAI Codex:</strong> supervise foreground Remote Control or an authenticated app-server and open the ChatGPT desktop pairing controls from product settings.</li>
+        <li><strong>Product-aware terminal:</strong> open the selected CLI, sign in, and complete workspace trust inside LiveClaude.</li>
+      </ul>
+    </section>
+
+    <section id="v2.2.8" class="card">
+      <h2>v2.2.8</h2>
+      <div class="meta">Fix macOS 11 DMG &amp; bundle signature ("damaged app" error)</div>
+      <ul>
+        <li><strong>Ad-hoc bundle signing:</strong> signs the full <code>LiveClaude.app</code> bundle with <code>codesign --force --deep --sign -</code> and verifies it with <code>codesign --verify --deep --strict</code> after stripping extended attributes (<code>xattr -cr</code>).</li>
+        <li><strong>macOS 11 DMG compatibility:</strong> forces <code>-fs HFS+</code> in <code>hdiutil create</code> and adds <code>CFBundleInfoDictionaryVersion</code> to <code>Info.plist</code>.</li>
+      </ul>
+    </section>
+
     <section id="v2.2.7" class="card">
       <h2>v2.2.7</h2>
       <div class="meta">Dual macOS packages: macOS 12+ (.NET 10) &amp; macOS 11 Big Sur (.NET 8)</div>

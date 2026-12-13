@@ -1,4 +1,27 @@
+using System.Text.Json.Serialization;
+using LiveClaude.Core.Products;
+
 namespace LiveClaude.Core.Model;
+
+[JsonConverter(typeof(JsonStringEnumConverter<CliSource>))]
+public enum CliSource
+{
+    Automatic,
+    Managed,
+    External
+}
+
+public abstract class CliProductSettings
+{
+    public string? Path { get; set; }
+    public CliSource Source { get; set; }
+
+    // Existing configurations with an explicit path already opted into an external CLI.
+    [JsonIgnore]
+    public CliSource EffectiveSource => Source == CliSource.Automatic && !string.IsNullOrWhiteSpace(Path)
+        ? CliSource.External
+        : Source;
+}
 
 /// <summary>Per-product settings under <see cref="AppConfig.Products"/>.</summary>
 public sealed class ProductsConfig
@@ -6,44 +29,45 @@ public sealed class ProductsConfig
     public ClaudeProductSettings Claude { get; set; } = new();
     public CursorProductSettings Cursor { get; set; } = new();
     public AntigravityProductSettings Antigravity { get; set; } = new();
+    public CodexProductSettings Codex { get; set; } = new();
+
+    public CliProductSettings? ForProduct(string productId) => productId switch
+    {
+        ProductIds.Claude => Claude,
+        ProductIds.Cursor => Cursor,
+        ProductIds.Antigravity => Antigravity,
+        ProductIds.Codex => Codex,
+        _ => null
+    };
 
     public ProductsConfig Clone() => new()
     {
         Claude = Claude.Clone(),
         Cursor = Cursor.Clone(),
-        Antigravity = Antigravity.Clone()
+        Antigravity = Antigravity.Clone(),
+        Codex = Codex.Clone()
     };
 }
 
-public sealed class ClaudeProductSettings
+public sealed class ClaudeProductSettings : CliProductSettings
 {
-    /// <summary>Explicit path to the Claude CLI. When null the locator discovers it.</summary>
-    public string? Path { get; set; }
-
     /// <summary>
     /// Ask the API which bridge environment a server registered, so the Environments tab can tell
     /// the live one from the leftovers. Turn off to keep LiveClaude entirely offline for Claude.
     /// </summary>
     public bool TrackEnvironments { get; set; } = true;
 
-    /// <summary>
-    /// When true, the UI may offer interactive sign-in if Claude credentials are missing or expired.
-    /// </summary>
-    public bool OfferLoginWhenRequired { get; set; } = true;
-
     public ClaudeProductSettings Clone() => new()
     {
+        Source = Source,
         Path = Path,
-        TrackEnvironments = TrackEnvironments,
-        OfferLoginWhenRequired = OfferLoginWhenRequired
+        TrackEnvironments = TrackEnvironments
+
     };
 }
 
-public sealed class CursorProductSettings
+public sealed class CursorProductSettings : CliProductSettings
 {
-    /// <summary>Explicit path to the Cursor <c>agent</c> CLI. When null the locator discovers it.</summary>
-    public string? Path { get; set; }
-
     /// <summary>Optional path to a file containing a personal user API key.</summary>
     public string? ApiKeyPath { get; set; }
 
@@ -61,21 +85,15 @@ public sealed class CursorProductSettings
     /// </summary>
     public bool AutoPatchWindowsSqlite { get; set; } = true;
 
-    /// <summary>
-    /// When true, the UI may offer interactive <c>agent login</c> when no API key / token is configured
-    /// and the product reports a sign-in is required (e.g. NeedsAttention). Startup offers stay off
-    /// while <see cref="PreferExistingLogin"/> is set, because there is no local probe for that session.
-    /// </summary>
-    public bool OfferLoginWhenRequired { get; set; } = true;
-
     public CursorProductSettings Clone() => new()
     {
+        Source = Source,
         Path = Path,
         ApiKeyPath = ApiKeyPath,
         AuthTokenFile = AuthTokenFile,
         PreferExistingLogin = PreferExistingLogin,
-        AutoPatchWindowsSqlite = AutoPatchWindowsSqlite,
-        OfferLoginWhenRequired = OfferLoginWhenRequired
+        AutoPatchWindowsSqlite = AutoPatchWindowsSqlite
+
     };
 }
 
@@ -115,20 +133,13 @@ public sealed class CursorSessionOptions
     };
 }
 
-public sealed class AntigravityProductSettings
+public sealed class AntigravityProductSettings : CliProductSettings
 {
-    /// <summary>Explicit path to the Antigravity <c>agy</c> CLI. When null the locator discovers it.</summary>
-    public string? Path { get; set; }
-
-    /// <summary>
-    /// When true, the UI may offer interactive sign-in when Antigravity reports login is required.
-    /// </summary>
-    public bool OfferLoginWhenRequired { get; set; } = true;
-
     public AntigravityProductSettings Clone() => new()
     {
-        Path = Path,
-        OfferLoginWhenRequired = OfferLoginWhenRequired
+        Source = Source,
+        Path = Path
+
     };
 }
 

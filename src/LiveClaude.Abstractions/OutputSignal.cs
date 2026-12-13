@@ -30,6 +30,9 @@ public enum OutputSignal
 /// </summary>
 public interface IOutputInterpreter
 {
+    /// <summary>Whether to expose unfiltered process output to attached terminals.</summary>
+    bool AllowRawTerminalOutput => true;
+
     string StripAnsi(string text);
 
     /// <summary>Extracts a session / dashboard URL from a chunk of output, if present.</summary>

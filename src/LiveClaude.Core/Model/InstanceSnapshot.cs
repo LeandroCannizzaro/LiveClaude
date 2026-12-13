@@ -12,7 +12,7 @@ public enum InstanceState
     /// <summary>Not running, no restart pending.</summary>
     Stopped,
 
-    /// <summary>Process spawned, waiting for the server to report itself ready.</summary>
+    /// <summary>Preparing the CLI or waiting for the server to report itself ready.</summary>
     Starting,
 
     /// <summary>Remote Control server is up.</summary>

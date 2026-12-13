@@ -32,12 +32,12 @@ public sealed class CursorAgentProduct : IAgentProduct, IAgentAuth
     public bool SupportsInteractiveLogin => true;
 
     public string? ResolveExecutable(AppConfig appConfig) =>
-        CursorAgentLocator.Locate(appConfig.Products.Cursor.Path)?.Path;
+        ManagedCli.Resolve(Id, appConfig.Products.Cursor,
+            path => CursorAgentLocator.Locate(path)?.Path);
 
     public IReadOnlyList<DiscoveredCli> ListInstalls(AppConfig appConfig) =>
-        CursorAgentLocator.FindAll(appConfig.Products.Cursor.Path)
-            .Select(i => new DiscoveredCli(i.Path, i.Version, i.Source))
-            .ToList();
+        ManagedCli.List(Id, CursorAgentLocator.FindAll(appConfig.Products.Cursor.Path)
+            .Select(i => new DiscoveredCli(i.Path, i.Version, i.Source)));
 
     public string? Validate(SessionConfig session, AppConfig appConfig)
     {
@@ -60,8 +60,14 @@ public sealed class CursorAgentProduct : IAgentProduct, IAgentAuth
 
     public async Task EnsureReadyAsync(SessionConfig session, AppConfig appConfig, ILogger logger, CancellationToken cancellationToken = default)
     {
-        if (appConfig.Products.Cursor.AutoPatchWindowsSqlite)
-            await _patcher.EnsurePatchedAsync(logger, cancellationToken).ConfigureAwait(false);
+        if (OperatingSystem.IsWindows() && appConfig.Products.Cursor.AutoPatchWindowsSqlite)
+        {
+            // The managed release is newer than the upstream SQLite ABI fix. The legacy
+            // prebuild targets a specific Node ABI and must not overwrite the managed package.
+            var executable = ResolveExecutable(appConfig);
+            if (executable is not null && !ManagedCli.IsManaged(Id, executable))
+                await _patcher.EnsurePatchedAsync(logger, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     public LaunchPlan BuildLaunch(SessionConfig session, AppConfig appConfig, LaunchContext context)
@@ -102,9 +108,6 @@ public sealed class CursorAgentProduct : IAgentProduct, IAgentAuth
             AgentAuthStatus.SignedOut,
             "Cursor Agent is not signed in. Run interactive login or set an API key / auth token file.");
     }
-
-    public bool ShouldOfferLogin(AppConfig appConfig) =>
-        appConfig.Products.Cursor.OfferLoginWhenRequired;
 
     public LaunchPlan? BuildLoginLaunch(AppConfig appConfig, string workingDirectory)
     {

@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using LiveClaude.App.ViewModels;
+using LiveClaude.Abstractions;
 using LiveClaude.Core.Model;
 using LiveClaude.Core.Products;
 using LiveClaude.Terminal.Controls;
@@ -14,6 +15,7 @@ public partial class TerminalPane : UserControl
     private LocalTerminalSession? _local;
     private string? _attachedInstanceId;
     private bool _wired;
+    private bool _syncingInstancePicker;
 
     public TerminalPane()
     {
@@ -26,6 +28,9 @@ public partial class TerminalPane : UserControl
 
 
     private ShellViewModel? Shell => DataContext as ShellViewModel;
+    private InstanceViewModel? SelectedInstance => InstancePicker.SelectedItem as InstanceViewModel;
+
+    private string ClientProductId => SelectedInstance?.ProductId ?? ProductIds.Claude;
 
     private void WireTerminal()
     {
@@ -40,12 +45,33 @@ public partial class TerminalPane : UserControl
     /// <summary>Streams a supervised instance's pseudo terminal into this view, in both directions.</summary>
     public async Task AttachAsync(string instanceId)
     {
+        var instance = Shell?.Instances.FirstOrDefault(item => item.Id == instanceId);
+        if (instance is null)
+            return;
+
+        _syncingInstancePicker = true;
+        try
+        {
+            InstancePicker.SelectedItem = instance;
+            DirectoryBox.Text = instance.Directory;
+        }
+        finally
+        {
+            _syncingInstancePicker = false;
+        }
+
         var api = Shell?.Api;
         if (api is null)
             return;
 
         await DetachAsync();
         StopLocal();
+        if (!instance.CanAttachServerTerminal)
+        {
+            Terminal.Clear();
+            StatusText.Text = $"Selected '{instance.Name}'. Open the client to use this directory.";
+            return;
+        }
 
         _attachedInstanceId = instanceId;
         api.TerminalOutput += OnRemoteOutput;
@@ -57,8 +83,7 @@ public partial class TerminalPane : UserControl
 
         await api.ResizeAsync(instanceId, Terminal.Columns, Terminal.Rows);
 
-        var name = Shell?.Instances.FirstOrDefault(i => i.Id == instanceId)?.Name ?? instanceId;
-        StatusText.Text = $"Attached to '{name}' — typing goes straight to the server.";
+        StatusText.Text = $"Attached to '{instance.Name}' — typing goes straight to the server.";
         Terminal.Focus();
     }
 
@@ -84,18 +109,32 @@ public partial class TerminalPane : UserControl
     }
 
     /// <summary>Runs a CLI locally in this window: trust, login, and confirmation flows.</summary>
-    public async void StartLocal(string directory, string[] arguments, string? executablePath = null)
+    public async void StartLocal(string directory, string[] arguments, string? executablePath = null,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
         await DetachAsync();
         StopLocal();
         WireTerminal();
 
-        var config = Shell?.Config;
         var path = executablePath;
-        if (string.IsNullOrWhiteSpace(path))
+        if (string.IsNullOrWhiteSpace(path) && ProductHost.TryGet(ProductIds.Claude) is { } claude)
         {
-            var claude = ProductHost.TryGet(ProductIds.Claude);
-            path = claude?.ResolveExecutable(config ?? new AppConfig());
+            var config = Shell?.Config ?? new AppConfig();
+            var error = await ManagedCli.EnsureAvailableAsync(claude, config, message => StatusText.Text = message);
+            if (error is not null)
+            {
+                StatusText.Text = error;
+                return;
+            }
+
+            path = claude.ResolveExecutable(config);
+            if (path is not null)
+            {
+                var plan = ManagedCli.PrepareLaunch(claude.Id, new LaunchPlan(path, arguments, directory,
+                    environment ?? new Dictionary<string, string>()));
+                arguments = plan.Arguments.ToArray();
+                environment = plan.Environment;
+            }
         }
 
         if (string.IsNullOrWhiteSpace(path))
@@ -109,7 +148,7 @@ public partial class TerminalPane : UserControl
 
         _local = new LocalTerminalSession(Terminal);
         _local.Exited += _ => Dispatcher.UIThread.Post(() => StatusText.Text = "Local process exited.");
-        _local.Start(path, arguments, directory);
+        _local.Start(path, arguments, directory, environment);
 
         StatusText.Text = arguments.Length == 0
             ? $"Running the CLI in {directory} — accept the trust prompt, then type /exit."
@@ -176,11 +215,11 @@ public partial class TerminalPane : UserControl
 
     private async void OnInstancePicked(object? sender, SelectionChangedEventArgs e)
     {
-        if (InstancePicker.SelectedItem is InstanceViewModel instance)
-        {
-            DirectoryBox.Text = instance.Directory;
+        var displayName = ProductHost.TryGet(ClientProductId)?.DisplayName ?? ClientProductId;
+        OpenClientButton.Content = $"Open {displayName} here";
+
+        if (!_syncingInstancePicker && SelectedInstance is { } instance)
             await AttachAsync(instance.Id);
-        }
     }
 
     private async void OnBrowse(object? sender, RoutedEventArgs e)
@@ -189,7 +228,7 @@ public partial class TerminalPane : UserControl
             DirectoryBox.Text = folder;
     }
 
-    private async void OnOpenClaude(object? sender, RoutedEventArgs e)
+    private async void OnOpenClient(object? sender, RoutedEventArgs e)
     {
         var directory = (DirectoryBox.Text ?? "").Trim();
 
@@ -199,7 +238,27 @@ public partial class TerminalPane : UserControl
             return;
         }
 
-        StartLocal(directory, []);
+        var product = ProductHost.TryGet(ClientProductId);
+        if (product is null)
+        {
+            await Dialogs.ShowWarningAsync($"Provider {ClientProductId} is unavailable.");
+            return;
+        }
+
+        var config = Shell?.Config ?? new AppConfig();
+        var error = await ManagedCli.EnsureAvailableAsync(product, config);
+        if (error is not null)
+        {
+            await Dialogs.ShowWarningAsync(error);
+            return;
+        }
+
+        if (product.ResolveExecutable(config) is { } executable)
+        {
+            var environment = SelectedInstance?.Config?.Environment ?? new Dictionary<string, string>();
+            var plan = ManagedCli.PrepareLaunch(product.Id, new LaunchPlan(executable, [], directory, environment));
+            StartLocal(directory, plan.Arguments.ToArray(), plan.ExecutablePath, plan.Environment);
+        }
     }
 
     private async void OnSignIn(object? sender, RoutedEventArgs e)
@@ -207,6 +266,12 @@ public partial class TerminalPane : UserControl
         var shell = Shell;
         if (shell is null)
             return;
+
+        if (SelectedInstance is { } instance)
+        {
+            await shell.Login.StartLoginAsync(instance.ProductId, DirectoryBox.Text, instance.Config?.Environment);
+            return;
+        }
 
         var products = shell.Login.LoginCapableProducts;
         if (products.Count == 0)

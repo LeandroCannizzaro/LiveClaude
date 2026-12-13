@@ -40,6 +40,7 @@ public sealed class Supervisor : IAsyncDisposable
     private readonly ILogger<Supervisor> _logger;
     private readonly ConcurrentDictionary<string, SupervisedInstance> _instances = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _reconcileLock = new(1, 1);
+    private readonly object _configWriteGate = new();
 
     private AppConfig _config;
 
@@ -104,6 +105,9 @@ public sealed class Supervisor : IAsyncDisposable
             // A missing CLI only matters for a product some session actually runs.
             if (path is null && !used)
                 _logger.LogInformation("{Product} CLI not found (no session uses it).", product.DisplayName);
+            else if (path is null && ManagedCli.IsAvailable(product.Id) &&
+                     _config.Products.ForProduct(product.Id)?.EffectiveSource != CliSource.External)
+                _logger.LogInformation("The managed {Product} CLI will be installed when a session needs it.", product.DisplayName);
             else if (path is null)
                 _logger.LogWarning("{Product} CLI not found. Set the path in Settings → Products.", product.DisplayName);
             else
@@ -175,15 +179,24 @@ public sealed class Supervisor : IAsyncDisposable
 
     public async Task<SessionConfig> UpsertSessionAsync(SessionConfig session, CancellationToken ct = default)
     {
-        var config = _store.Load();
-        var index = config.Sessions.FindIndex(s => string.Equals(s.Id, session.Id, StringComparison.OrdinalIgnoreCase));
+        AppConfig config;
+        lock (_configWriteGate)
+        {
+            config = _store.Load();
+            var index = config.Sessions.FindIndex(s => string.Equals(s.Id, session.Id, StringComparison.OrdinalIgnoreCase));
+            if (ProductHost.TryGet(session.ProductId) is ISessionProvisioning provisioning)
+            {
+                session = session.Clone();
+                var previous = index >= 0 ? config.Sessions[index] : null;
+                provisioning.PrepareSession(session, previous, Path.GetDirectoryName(Path.GetFullPath(_store.Path))!);
+            }
 
-        if (index >= 0)
-            config.Sessions[index] = session;
-        else
-            config.Sessions.Add(session);
-
-        _store.Save(config);
+            if (index >= 0)
+                config.Sessions[index] = session;
+            else
+                config.Sessions.Add(session);
+            _store.Save(config);
+        }
         await ReconcileAsync(config, startAutoStart: false, ct).ConfigureAwait(false);
         return session;
     }

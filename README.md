@@ -28,7 +28,7 @@
 
 LiveClaude turns that into infrastructure:
 
-- **Multiple agent products** — Claude Code Remote Control and Cursor My Machines workers today, each behind its own late-loaded assembly with product-specific session options.
+- **Multiple agent products** — Claude Code Remote Control, Cursor My Machines, Antigravity Remote Control, and OpenAI Codex. Each provider has its own late-loaded assembly and session options.
 - **One long-lived process per session entry**, with product-native flags (Claude spawn/capacity/permission; Cursor `--name` / `--worker-dir` / auth).
 - **A supervisor** that restarts a process when it dies (exponential backoff), at sign-in, and after a reboot — hosted by whatever your operating system offers: a **Scheduled Task** or a **Windows Service**, a **systemd** user or system unit, a **LaunchAgent** or a **LaunchDaemon**.
 - **A desktop app** to create, edit and remove sessions, watch their state live, read their logs, and install or remove the supervisor. One Avalonia application, the same on all three systems.
@@ -123,7 +123,17 @@ Building a Windows package needs a Windows machine — `LiveClaude.Platform.Wind
 | OS | Windows 10 1809+ or Windows 11 (ConPTY) · Linux with systemd · macOS 12+ |
 | Runtime | .NET 10 (bundled in the self-contained packages; the Linux and macOS packages never need it) |
 | Claude Code | Signed in with a Pro, Max, Team or Enterprise account. API keys, Bedrock, Vertex and Foundry are not supported by Remote Control |
-| CLI | A native install is recommended (`claude install stable`) — the copy bundled with the Claude desktop app lives in a versioned folder whose path changes on every update |
+| CLI | LiveClaude can install a managed CLI or use an existing installation |
+
+### Provider CLI installations
+
+Open **Settings > Products** and choose a CLI source for each provider.
+
+- **Automatic** uses an existing CLI when one is detected and downloads a managed version on first use when one is needed.
+- **Managed** uses the version provided by LiveClaude. **Install or update managed CLI** installs the version supported by this LiveClaude release for your desktop account.
+- **External** uses the executable you specify or detects an existing CLI if the path is empty. Existing settings with an explicit path use this mode.
+
+LiveClaude downloads packages for Claude Code, OpenAI Codex, Cursor Agent, and Google Antigravity for Windows, macOS, and Linux (x64 and ARM64). It verifies release checksums and stores the packages under the running account's local LiveClaude data directory. A supervisor running as another account installs its own copy when a session first needs it. Authenticate as the account that runs the session.
 
 ## Quick start
 
@@ -134,6 +144,44 @@ Building a Windows package needs a Windows machine — `LiveClaude.Platform.Wind
 5. **Save session**, then go to *Service & startup* → **Install / update**.
 
 The server now shows up at [claude.ai/code](https://claude.ai/code) and in the Claude mobile app, and comes back on its own after a crash, a sign-out or a reboot.
+
+## OpenAI Codex
+
+| What you want to connect | Host | Client | How LiveClaude helps |
+| --- | --- | --- | --- |
+| Codex CLI remote session (preview) | Windows, macOS or Linux with Codex CLI and an SSH server | Codex CLI on a second device, through an SSH tunnel | Starts and supervises an authenticated app-server per project |
+| ChatGPT mobile remote access | Windows or macOS with ChatGPT desktop running and signed in | ChatGPT mobile on a supported account and workspace | Opens the desktop app and guides you to its pairing controls |
+
+### Codex Remote Control (experimental)
+
+In **Sessions → Product Options**, enable **Use Codex Remote Control for official clients**, save and start the session. New sessions select this option by default. Existing CLI preview sessions can opt in from the editor.
+
+Use **Trust this directory…** in the session editor to open interactive Codex in the built-in terminal and answer the project trust prompt. If the supervisor uses a different OS account, trust the project from that account. Restart the server after changing project trust.
+
+LiveClaude runs `codex remote-control --no-daemon` in the configured project directory and shows **Running** after Codex reports the machine is available. Sign in to the CLI with ChatGPT under the supervisor account. In an official client that supports Remote Control, select the connected host and open your project and chat there. The LiveClaude entry starts the remote host. Codex manages chats and device pairing. Availability depends on the client and workspace. [Codex CLI reference](https://learn.chatgpt.com/docs/cli/reference#codex-remote-control)
+
+### Codex CLI preview
+
+1. Use the managed Codex CLI or select an existing executable in **Settings > Products > OpenAI Codex**. An existing CLI must support `app-server --listen`, `--ws-auth` and `--ws-token-file`.
+2. Sign in as the account that runs the LiveClaude supervisor. Use **Sign in to Codex CLI** for a user-session host. If browser-based login is impractical, enable device-code sign-in where your account allows it. For a service under another account, sign in under that account. The official CLI also accepts an API key on stdin via `codex login --with-api-key` when supported by your account. Keep credentials outside LiveClaude's session JSON.
+3. In **Sessions**, select **OpenAI Codex**, set the project directory and an unused host port, then save. LiveClaude generates a private transport token for the session and shows the file path in **Product Options**. Subsequent saves keep the same token. Start the session and use **Command Preview** for the host port and client command.
+4. On the client, open an SSH tunnel and supply the same transport token via the `LIVECLAUDE_CODEX_TOKEN` environment variable from your secret store or a protected client-side file. Keep the tunnel running in its own terminal. Replace the SSH host and the working directory below with your own values. The directory is a path on the Codex host.
+
+   ```sh
+   ssh -N -o ExitOnForwardFailure=yes -L 4500:127.0.0.1:4500 user@host
+   ```
+
+   ```sh
+   codex --remote ws://127.0.0.1:4500 --remote-auth-token-env LIVECLAUDE_CODEX_TOKEN --cd /home/user/project
+   ```
+
+The client handles prompts, streaming, steering, approvals, diffs, and interruption through Codex. To pick an earlier conversation, use `codex resume` with the same connection and directory arguments. Add its UUID to resume that thread, or use `--last` to take the most recent thread in that directory. The session editor generates the matching client command. Codex stores conversation history under the host account or the session's configured `CODEX_HOME`. Use a separate port for each concurrent project. Use Codex's native worktree option when starting a session from a Git repository.
+
+If LiveClaude reports an occupied port, choose a different port and update both sides of the tunnel. If it reports an authentication or readiness issue, verify `codex login status` as the supervisor account and check the token file, transport flags and tunnel destination. After a host restart, reconnect the tunnel and resume from the client. Keep plain WebSocket traffic on loopback and use SSH for the network hop. The WebSocket transport is experimental upstream. [Codex App Server](https://learn.chatgpt.com/docs/app-server)
+
+### ChatGPT mobile
+
+Open ChatGPT desktop from **Settings → Products → OpenAI Codex**. In ChatGPT, open **Settings → Connections → Control this Mac or PC** and start pairing. Scan the matching host's QR code from your phone and complete verification using the same account and workspace. Open Codex or Remote in ChatGPT mobile and select the connected host and project. Check pairing or revoke a device in ChatGPT desktop. The desktop app owns that connection, including when a LiveClaude CLI session stops. For projects on an SSH host, add the host via ChatGPT desktop's SSH connection workflow. [Remote connections](https://learn.chatgpt.com/docs/remote-connections)
 
 ## Hosting: your session, or the whole machine
 

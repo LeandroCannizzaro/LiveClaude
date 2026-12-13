@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="LiveClaude.App.Views.CodexMobilePairing">
+  <StackPanel Name="PairingPanel" Spacing="6">
+    <TextBlock Text="Pair a phone with this computer" FontWeight="SemiBold" />
+    <TextBlock Text="Pair each phone once per computer. In ChatGPT on this computer, open Settings → Connections → Control this Mac or PC, then choose Set up or Add."
+               TextWrapping="Wrap" />
+    <TextBlock Text="Scan the QR code with your phone and use the same ChatGPT account and workspace. Then select this computer in Codex or Remote on your phone."
+               TextWrapping="Wrap" />
+    <WrapPanel>
+      <Button Content="Open ChatGPT for pairing" Click="OnOpenPairing" />
+      <Button Content="Open pairing guide" Click="OnCodexMobileGuide" />
+    </WrapPanel>
+  </StackPanel>
+</UserControl>
