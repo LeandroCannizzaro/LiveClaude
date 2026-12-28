@@ -60,10 +60,10 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
 
         RefreshCommand = new RelayCommand(_ => RefreshAsync());
         ReconnectCommand = new RelayCommand(_ => ConnectAsync(force: true));
-        StartCommand = new RelayCommand(p => WithInstance(p, "start", "Start requested…", id => _api!.StartInstanceAsync(id)));
-        StopCommand = new RelayCommand(p => WithInstance(p, "stop", "Stopping…", id => _api!.StopInstanceAsync(id)));
-        RestartCommand = new RelayCommand(p => WithInstance(p, "restart", "Restarting — stopping…", id => _api!.RestartInstanceAsync(id)));
-        SignInCommand = new RelayCommand(p => SignInAsync(p));
+        StartCommand = new RelayCommand(p => WithInstance(p, "start", "Start requested…", id => _api!.StartInstanceAsync(id)), allowConcurrent: true);
+        StopCommand = new RelayCommand(p => WithInstance(p, "stop", "Stopping…", id => _api!.StopInstanceAsync(id)), allowConcurrent: true);
+        RestartCommand = new RelayCommand(p => WithInstance(p, "restart", "Restarting — stopping…", id => _api!.RestartInstanceAsync(id)), allowConcurrent: true);
+        SignInCommand = new RelayCommand(p => SignInAsync(p), allowConcurrent: true);
         NewSessionCommand = new RelayCommand(_ =>
         {
             Editor.LoadNew();

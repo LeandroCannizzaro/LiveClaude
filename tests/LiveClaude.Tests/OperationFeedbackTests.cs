@@ -139,6 +139,27 @@ public sealed class OperationFeedbackTests
     }
 
     [Fact]
+    public async Task ConcurrentRelayCommandDoesNotBlockOtherRows()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new List<string>();
+        var cmd = new RelayCommand(async p =>
+        {
+            started.Add((string)p!);
+            await gate.Task;
+        }, allowConcurrent: true);
+
+        Assert.True(cmd.CanExecute("a"));
+        cmd.Execute("a");
+        Assert.True(cmd.CanExecute("b"));
+        cmd.Execute("b");
+
+        Assert.Equal(["a", "b"], started);
+        gate.SetResult();
+        await Task.CompletedTask;
+    }
+
+    [Fact]
     public async Task LocalSupervisorApiForwardsCliProgress()
     {
         var root = Directory.CreateTempSubdirectory("liveclaude-cli-progress-");
