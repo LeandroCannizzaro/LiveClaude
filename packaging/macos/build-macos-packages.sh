@@ -47,7 +47,13 @@ dotnet publish "$ROOT/src/LiveClaude.Service/LiveClaude.Service.csproj" \
   -p:Version="$VERSION" \
   -o "$PUBLISH"
 
-chmod +x "$PUBLISH/LiveClaude" "$PUBLISH/LiveClaude.Service"
+dotnet publish "$ROOT/src/LiveClaude.Cli/LiveClaude.Cli.csproj" \
+  -c Release -r "$RID" -f "$TFM" --self-contained true \
+  -p:BaseTargetFramework="$TFM" \
+  -p:Version="$VERSION" \
+  -o "$PUBLISH"
+
+chmod +x "$PUBLISH/LiveClaude" "$PUBLISH/LiveClaude.Service" "$PUBLISH/LiveClaude.Cli"
 
 echo "==> tar.gz"
 tar -czf "$OUTPUT/LiveClaude-$VERSION-$RID$SUFFIX.tar.gz" -C "$PUBLISH" .

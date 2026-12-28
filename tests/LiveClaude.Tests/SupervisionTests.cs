@@ -78,6 +78,8 @@ public class OutputInterpreterTests
     [InlineData("Enable Remote Control? (y/n)", OutputSignal.RemoteControlConfirmation)]
     [InlineData("Do you trust the files in this folder?", OutputSignal.TrustPrompt)]
     [InlineData("Waiting for connections...", OutputSignal.Ready)]
+    [InlineData("space to show QR code", OutputSignal.Ready)]
+    [InlineData("space to show QR code · w to toggle spawn mode", OutputSignal.Ready)]
     [InlineData("Please run /login to sign in", OutputSignal.LoginRequired)]
     [InlineData("Error: This folder is already served by a terminal `claude remote-control` on this device.", OutputSignal.FolderInUse)]
     [InlineData("just some output", OutputSignal.None)]

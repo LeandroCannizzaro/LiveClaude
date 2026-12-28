@@ -58,7 +58,9 @@ public sealed class ClaudeOutputInterpreter : IOutputInterpreter
             Contains(clean, "Waiting for connections") ||
             Contains(clean, "Remote Control active") ||
             Contains(clean, "Serving session") ||
-            Contains(clean, "Press space"))
+            Contains(clean, "Press space") ||
+            Contains(clean, "space to show QR code") ||
+            Contains(clean, "w to toggle spawn mode"))
             return OutputSignal.Ready;
 
         return OutputSignal.None;

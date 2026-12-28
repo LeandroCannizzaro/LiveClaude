@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/LiveClaude.Abstractions/LiveClaude.Abstractions.csproj" />
     <Project Path="src/LiveClaude.App/LiveClaude.App.csproj" />
+    <Project Path="src/LiveClaude.Cli/LiveClaude.Cli.csproj" />
     <Project Path="src/LiveClaude.Core/LiveClaude.Core.csproj" />
     <Project Path="src/LiveClaude.Service/LiveClaude.Service.csproj" />
     <Project Path="src/LiveClaude.Terminal/LiveClaude.Terminal.csproj" />

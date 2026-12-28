@@ -41,7 +41,12 @@ dotnet publish "$ROOT/src/LiveClaude.Service/LiveClaude.Service.csproj" \
   -p:Version="$VERSION" \
   -o "$PUBLISH"
 
-chmod +x "$PUBLISH/LiveClaude" "$PUBLISH/LiveClaude.Service"
+dotnet publish "$ROOT/src/LiveClaude.Cli/LiveClaude.Cli.csproj" \
+  -c Release -r "$RID" --self-contained true \
+  -p:Version="$VERSION" \
+  -o "$PUBLISH"
+
+chmod +x "$PUBLISH/LiveClaude" "$PUBLISH/LiveClaude.Service" "$PUBLISH/LiveClaude.Cli"
 
 echo "==> tar.gz"
 tar -czf "$OUTPUT/LiveClaude-$VERSION-$RID.tar.gz" -C "$PUBLISH" .
@@ -57,6 +62,7 @@ build_tree() {
   cp -r "$PUBLISH/." "$tree/opt/liveclaude/"
   ln -sf /opt/liveclaude/LiveClaude "$tree/usr/bin/liveclaude"
   ln -sf /opt/liveclaude/LiveClaude.Service "$tree/usr/bin/liveclaude-supervisor"
+  ln -sf /opt/liveclaude/LiveClaude.Cli "$tree/usr/bin/liveclaude-cli"
 
   cp "$ROOT/src/LiveClaude.App/Assets/liveclaude.png" \
      "$tree/usr/share/icons/hicolor/256x256/apps/liveclaude.png"
