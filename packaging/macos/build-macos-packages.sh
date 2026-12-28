@@ -53,13 +53,18 @@ dotnet publish "$ROOT/src/LiveClaude.Cli/LiveClaude.Cli.csproj" \
   -p:Version="$VERSION" \
   -o "$PUBLISH"
 
-dotnet publish "$ROOT/src/LiveClaude.TgCli/LiveClaude.TgCli.csproj" \
-  -c Release -r "$RID" -f "$TFM" --self-contained true \
-  -p:BaseTargetFramework="$TFM" \
-  -p:Version="$VERSION" \
-  -o "$PUBLISH"
+chmod +x "$PUBLISH/LiveClaude" "$PUBLISH/LiveClaude.Service" "$PUBLISH/LiveClaude.Cli"
 
-chmod +x "$PUBLISH/LiveClaude" "$PUBLISH/LiveClaude.Service" "$PUBLISH/LiveClaude.Cli" "$PUBLISH/LiveClaude.TgCli"
+# Terminal.Gui 2.6.0 targets net10.0 only, so skip LiveClaude.TgCli on the legacy net8.0 Big Sur build.
+if [[ "$TFM" != "net8.0" ]]; then
+  dotnet publish "$ROOT/src/LiveClaude.TgCli/LiveClaude.TgCli.csproj" \
+    -c Release -r "$RID" -f "$TFM" --self-contained true \
+    -p:BaseTargetFramework="$TFM" \
+    -p:Version="$VERSION" \
+    -o "$PUBLISH"
+
+  chmod +x "$PUBLISH/LiveClaude.TgCli"
+fi
 
 echo "==> tar.gz"
 tar -czf "$OUTPUT/LiveClaude-$VERSION-$RID$SUFFIX.tar.gz" -C "$PUBLISH" .
