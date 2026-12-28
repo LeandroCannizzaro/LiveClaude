@@ -31,7 +31,8 @@
           <Button Content="{Binding UpdateButtonText}" Command="{Binding UpdateCommand}"
                   IsVisible="{Binding !HasUpdateAvailable}"
                   IsEnabled="{Binding !IsInstallingUpdate}" />
-          <Button Content="Refresh" Command="{Binding RefreshCommand}" />
+          <Button Content="{Binding RefreshButtonText}" Command="{Binding RefreshCommand}"
+                  IsEnabled="{Binding !IsRefreshing}" />
           <Button Content="About" Click="OnShowAbout" Margin="0"
                   ToolTip.Tip="About LiveClaude — version, license and credits" />
         </StackPanel>

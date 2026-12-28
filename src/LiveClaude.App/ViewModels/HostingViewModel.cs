@@ -16,6 +16,7 @@ public sealed class AutostartHostViewModel : ObservableObject
 
     private string _status = "unknown";
     private string _result = "";
+    private string _phaseText = "";
     private bool _busy;
 
     public AutostartHostViewModel(IAutostartProvider provider, HostingViewModel owner)
@@ -57,6 +58,18 @@ public sealed class AutostartHostViewModel : ObservableObject
     }
 
     public bool HasResult => !string.IsNullOrWhiteSpace(Result);
+
+    public string PhaseText
+    {
+        get => _phaseText;
+        private set
+        {
+            if (SetProperty(ref _phaseText, value))
+                OnPropertyChanged(nameof(HasPhaseText));
+        }
+    }
+
+    public bool HasPhaseText => !string.IsNullOrWhiteSpace(PhaseText);
 
     public bool Busy
     {
@@ -109,22 +122,29 @@ public sealed class AutostartHostViewModel : ObservableObject
                    "usually cannot reach the Claude Code sign-in.";
         }
 
-        var (command, note) = await _owner.PrepareAsync(Scope);
+        var (command, note) = await _owner.PrepareAsync(Scope, phase => PhaseText = phase);
 
         if (!_provider.RequiresElevation(options) || _owner.IsElevated)
         {
+            PhaseText = $"Installing {DisplayName.ToLowerInvariant()}…";
             var direct = await _provider.InstallAsync(command, options, CancellationToken.None);
             if (!direct.Success)
                 return $"Could not install {DisplayName.ToLowerInvariant()}: {direct.Message}";
 
+            PhaseText = $"Starting {DisplayName.ToLowerInvariant()}…";
             await _provider.StartAsync(CancellationToken.None);
-            return HostingViewModel.Combine($"{DisplayName} installed and started. {direct.Message}".Trim(), note);
+            PhaseText = $"Verifying {DisplayName.ToLowerInvariant()} state…";
+            var directVerify = await _provider.QueryAsync();
+            var stateText = directVerify.Installed == true ? (directVerify.Status ?? "ready") : "installed";
+            return HostingViewModel.Combine($"{DisplayName} installed and started ({stateText}). {direct.Message}".Trim(), note);
         }
 
+        PhaseText = $"Waiting for {_owner.ElevationMechanism} authorization…";
         var elevated = await _owner.RunElevatedVerbAsync(BuildInstallArguments(command, options));
 
         if (elevated == 0)
         {
+            PhaseText = $"Verifying {DisplayName.ToLowerInvariant()} state…";
             var verification = await _provider.QueryAsync();
 
             if (verification.Installed == true)
@@ -215,19 +235,34 @@ public sealed class AutostartHostViewModel : ObservableObject
 
     public Task UninstallAsync() => RunAsync(async () =>
     {
+        PhaseText = $"Stopping {DisplayName.ToLowerInvariant()}…";
         await _provider.StopAsync(CancellationToken.None);
+        PhaseText = $"Removing {DisplayName.ToLowerInvariant()}…";
         var result = await _provider.UninstallAsync(CancellationToken.None);
 
         if (result.Success)
-            return $"{DisplayName} removed.";
+        {
+            PhaseText = $"Verifying {DisplayName.ToLowerInvariant()} removal…";
+            var verification = await _provider.QueryAsync();
+            return verification.Installed == false
+                ? $"{DisplayName} removed."
+                : $"{DisplayName} removal requested ({verification.Status ?? "verifying"}).";
+        }
 
         if (!_owner.IsElevated)
         {
+            PhaseText = $"Waiting for {_owner.ElevationMechanism} authorization…";
             var exitCode = await _owner.RunElevatedVerbAsync(
                 ["uninstall-autostart", "--scope", Scope == AutostartScope.System ? "system" : "user"]);
 
             if (exitCode == 0)
+            {
+                PhaseText = $"Verifying {DisplayName.ToLowerInvariant()} removal…";
                 return $"{DisplayName} removed.";
+            }
+
+            if (exitCode < 0)
+                return $"Authorization declined — {DisplayName.ToLowerInvariant()} was not removed.";
         }
 
         return result.Message;
@@ -235,14 +270,29 @@ public sealed class AutostartHostViewModel : ObservableObject
 
     public Task StartAsync() => RunAsync(async () =>
     {
+        PhaseText = $"Starting {DisplayName.ToLowerInvariant()}…";
         var start = await _provider.StartAsync(CancellationToken.None);
         if (start.Success)
-            return $"{DisplayName} started.";
-
-        if (!_owner.IsElevated &&
-            await _owner.RunElevatedVerbAsync(["start-autostart", "--scope", Scope == AutostartScope.System ? "system" : "user"]) == 0)
         {
-            return $"{DisplayName} started.";
+            PhaseText = $"Verifying {DisplayName.ToLowerInvariant()} state…";
+            var verification = await _provider.QueryAsync();
+            return verification.Installed == true
+                ? $"{DisplayName} started ({verification.Status ?? "running"})."
+                : $"{DisplayName} started.";
+        }
+
+        if (!_owner.IsElevated)
+        {
+            PhaseText = $"Waiting for {_owner.ElevationMechanism} authorization…";
+            var exitCode = await _owner.RunElevatedVerbAsync(["start-autostart", "--scope", Scope == AutostartScope.System ? "system" : "user"]);
+            if (exitCode == 0)
+            {
+                PhaseText = $"Verifying {DisplayName.ToLowerInvariant()} state…";
+                return $"{DisplayName} started.";
+            }
+
+            if (exitCode < 0)
+                return $"Authorization declined — {DisplayName.ToLowerInvariant()} was not started.";
         }
 
         return start.Message;
@@ -250,14 +300,26 @@ public sealed class AutostartHostViewModel : ObservableObject
 
     public Task StopAsync() => RunAsync(async () =>
     {
+        PhaseText = $"Stopping {DisplayName.ToLowerInvariant()}…";
         var stop = await _provider.StopAsync(CancellationToken.None);
         if (stop.Success)
-            return $"{DisplayName} stopped.";
-
-        if (!_owner.IsElevated &&
-            await _owner.RunElevatedVerbAsync(["stop-autostart", "--scope", Scope == AutostartScope.System ? "system" : "user"]) == 0)
         {
+            PhaseText = $"Verifying {DisplayName.ToLowerInvariant()} state…";
             return $"{DisplayName} stopped.";
+        }
+
+        if (!_owner.IsElevated)
+        {
+            PhaseText = $"Waiting for {_owner.ElevationMechanism} authorization…";
+            var exitCode = await _owner.RunElevatedVerbAsync(["stop-autostart", "--scope", Scope == AutostartScope.System ? "system" : "user"]);
+            if (exitCode == 0)
+            {
+                PhaseText = $"Verifying {DisplayName.ToLowerInvariant()} state…";
+                return $"{DisplayName} stopped.";
+            }
+
+            if (exitCode < 0)
+                return $"Authorization declined — {DisplayName.ToLowerInvariant()} was not stopped.";
         }
 
         return stop.Message;
@@ -282,6 +344,7 @@ public sealed class AutostartHostViewModel : ObservableObject
     private async Task RunAsync(Func<Task<string>> action)
     {
         Busy = true;
+        PhaseText = "Preparing…";
         _owner.NotifyBusy(true);
 
         try
@@ -294,6 +357,7 @@ public sealed class AutostartHostViewModel : ObservableObject
         }
         finally
         {
+            PhaseText = "";
             Busy = false;
             _owner.NotifyBusy(false);
             await RefreshAsync();
@@ -407,13 +471,11 @@ public sealed class HostingViewModel : ObservableObject
     /// refreshed, and starting again is left to the caller. On Linux and macOS the deployment is a
     /// no-op and this costs two cheap queries.
     /// </summary>
-    internal async Task<(SupervisorCommand Command, string Note)> PrepareAsync(AutostartScope scope)
+    internal async Task<(SupervisorCommand Command, string Note)> PrepareAsync(AutostartScope scope, Action<string>? reportPhase = null)
     {
         var deployment = Platform.Deployment;
 
-        // Nothing may be running from the deployment folder while it is refreshed: a process started
-        // from there holds its own executable, and the copy then keeps an old build that gets
-        // registered and run. Stop the hosts, then kill anything left over from earlier attempts.
+        reportPhase?.Invoke("Stopping running hosts before refreshing supervisor copy…");
         await UserHost.StopQuietlyAsync();
         if (SystemHost is not null)
             await SystemHost.StopQuietlyAsync();
@@ -422,6 +484,7 @@ public sealed class HostingViewModel : ObservableObject
         if (stopped.Count > 0)
             await Task.Delay(TimeSpan.FromSeconds(1));
 
+        reportPhase?.Invoke("Refreshing deployed supervisor files…");
         var result = deployment.Deploy();
 
         // One more round if something grabbed a file in the meantime.

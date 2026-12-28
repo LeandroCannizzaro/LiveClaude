@@ -51,6 +51,7 @@ public sealed class Supervisor : IAsyncDisposable
         _config = _store.Load();
         Host = host;
         StartedUtc = DateTimeOffset.UtcNow;
+        ManagedCli.ProgressChanged += OnManagedCliProgress;
     }
 
     public string Host { get; }
@@ -64,6 +65,11 @@ public sealed class Supervisor : IAsyncDisposable
     public event Action<SupervisorStatus>? StatusChanged;
 
     public event Action<string, string>? TerminalOutput;
+
+    public event Action<CliInstallProgress>? CliInstallProgress;
+
+    private void OnManagedCliProgress(CliInstallProgress progress) =>
+        CliInstallProgress?.Invoke(progress);
 
     public SupervisorStatus GetStatus()
     {
@@ -144,7 +150,7 @@ public sealed class Supervisor : IAsyncDisposable
                         await existing.StopAsync().ConfigureAwait(false);
                     else if (needsRestart && existing.IsRunning)
                         await existing.RestartAsync().ConfigureAwait(false);
-                    else if (startAutoStart && session.AutoStart && !existing.IsRunning)
+                    else if (startAutoStart && existing.ShouldStartWithSupervisor && !existing.IsRunning)
                         await existing.StartAsync().ConfigureAwait(false);
                 }
                 else
@@ -154,7 +160,7 @@ public sealed class Supervisor : IAsyncDisposable
                     instance.Output += (id, data) => TerminalOutput?.Invoke(id, data);
                     _instances[session.Id] = instance;
 
-                    if (session.Enabled && session.AutoStart && startAutoStart)
+                    if (startAutoStart && instance.ShouldStartWithSupervisor)
                         await instance.StartAsync().ConfigureAwait(false);
                 }
             }
@@ -231,13 +237,34 @@ public sealed class Supervisor : IAsyncDisposable
     }
 
     public Task StartInstanceAsync(string id) =>
-        _instances.TryGetValue(id, out var instance) ? instance.StartAsync() : Task.CompletedTask;
+        ApplyRunRequestAsync(id, true, instance => instance.StartAsync());
 
     public Task StopInstanceAsync(string id) =>
-        _instances.TryGetValue(id, out var instance) ? instance.StopAsync() : Task.CompletedTask;
+        ApplyRunRequestAsync(id, false, instance => instance.StopAsync());
 
     public Task RestartInstanceAsync(string id) =>
-        _instances.TryGetValue(id, out var instance) ? instance.RestartAsync() : Task.CompletedTask;
+        ApplyRunRequestAsync(id, true, instance => instance.RestartAsync());
+
+    private async Task ApplyRunRequestAsync(string id, bool running, Func<SupervisedInstance, Task> apply)
+    {
+        SupervisedInstance? instance;
+        await _reconcileLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_instances.TryGetValue(id, out instance))
+            {
+                if (!running || instance.Config.Enabled)
+                    instance.RememberRunRequest(running);
+            }
+        }
+        finally
+        {
+            _reconcileLock.Release();
+        }
+
+        if (instance is not null)
+            await instance.RunCommandAsync(() => apply(instance)).ConfigureAwait(false);
+    }
 
     public void SendInput(string id, string text)
     {
@@ -262,6 +289,8 @@ public sealed class Supervisor : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        ManagedCli.ProgressChanged -= OnManagedCliProgress;
+
         foreach (var instance in _instances.Values)
             await instance.DisposeAsync().ConfigureAwait(false);
 

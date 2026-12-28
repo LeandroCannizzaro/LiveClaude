@@ -105,8 +105,12 @@ public sealed class EnvironmentsViewModel : ObservableObject
     private string _failureSummary = "";
     private string _failureTitle = "Something went wrong";
     private bool _busy;
+    private bool _isDeleting;
+    private double _batchProgress;
     private bool _showUnrelated;
     private bool _needsSignIn;
+    private Task? _refreshInFlight;
+    private CancellationTokenSource? _deleteCts;
 
     public EnvironmentsViewModel(
         Func<IReadOnlyList<InstanceSnapshot>> instances,
@@ -159,6 +163,7 @@ public sealed class EnvironmentsViewModel : ObservableObject
         });
 
         DeleteSelectedCommand = new RelayCommand(_ => DeleteSelectedAsync());
+        CancelDeleteCommand = new RelayCommand(_ => _deleteCts?.Cancel());
         OpenLogCommand = new RelayCommand(_ => ShellViewModel.OpenUrl(_log.Path));
     }
 
@@ -170,6 +175,7 @@ public sealed class EnvironmentsViewModel : ObservableObject
     public RelayCommand SelectDuplicatesCommand { get; }
     public RelayCommand ClearSelectionCommand { get; }
     public RelayCommand DeleteSelectedCommand { get; }
+    public RelayCommand CancelDeleteCommand { get; }
     public RelayCommand OpenLogCommand { get; }
 
     public string StatusMessage
@@ -209,6 +215,18 @@ public sealed class EnvironmentsViewModel : ObservableObject
         private set => SetProperty(ref _busy, value);
     }
 
+    public bool IsDeleting
+    {
+        get => _isDeleting;
+        private set => SetProperty(ref _isDeleting, value);
+    }
+
+    public double BatchProgress
+    {
+        get => _batchProgress;
+        private set => SetProperty(ref _batchProgress, value);
+    }
+
     /// <summary>
     /// Bridge environments are always listed — they are the ones that pile up. Cloud and default
     /// environments have nothing to do with Remote Control, so they stay hidden unless asked for.
@@ -223,9 +241,19 @@ public sealed class EnvironmentsViewModel : ObservableObject
         }
     }
 
-    public async Task RefreshAsync()
+    public Task RefreshAsync()
+    {
+        if (_refreshInFlight is not null)
+            return _refreshInFlight;
+
+        _refreshInFlight = RunRefreshAsync();
+        return _refreshInFlight;
+    }
+
+    private async Task RunRefreshAsync()
     {
         Busy = true;
+        StatusMessage = Items.Count > 0 ? "Refreshing environments…" : "Loading environments…";
         try
         {
             using var client = new EnvironmentsClient(log: Log);
@@ -270,26 +298,46 @@ public sealed class EnvironmentsViewModel : ObservableObject
             UpdateCounts();
             ClearFailure();
             var hidden = ordered.Count - Items.Count;
-            StatusMessage = hidden > 0
-                ? $"{Items.Count} Remote Control environment(s); {hidden} other environment(s) hidden."
-                : $"{Items.Count} environment(s).";
+            StatusMessage = Items.Count == 0
+                ? (hidden > 0
+                    ? $"No Remote Control environments; {hidden} other environment(s) hidden."
+                    : "No environments found on your account.")
+                : (hidden > 0
+                    ? $"{Items.Count} Remote Control environment(s); {hidden} other environment(s) hidden."
+                    : $"{Items.Count} environment(s).");
         }
         catch (EnvironmentsApiException ex)
         {
-            Items.Clear();
-            StatusMessage = ex.Message;
-            SetFailure(Decorate(ex), ex.NeedsSignIn, ex.NeedsSignIn ? "Sign-in required" : "Could not load environments");
+            var hasPrevious = Items.Count > 0;
+            StatusMessage = hasPrevious
+                ? $"Showing {Items.Count} previous environment(s) — refresh failed."
+                : ex.Message;
+            SetFailure(
+                Decorate(ex),
+                ex.NeedsSignIn,
+                ex.NeedsSignIn
+                    ? "Sign-in required"
+                    : hasPrevious
+                        ? "Could not refresh (showing previous data)"
+                        : "Could not load environments");
         }
         catch (Exception ex)
         {
-            Items.Clear();
-            StatusMessage = $"Could not reach the environments API: {ex.Message}";
-            SetFailure(StatusMessage, needsSignIn: false, title: "Could not load environments");
+            var hasPrevious = Items.Count > 0;
+            var detail = $"Could not reach the environments API: {ex.Message}";
+            StatusMessage = hasPrevious
+                ? $"Showing {Items.Count} previous environment(s) — refresh failed."
+                : detail;
+            SetFailure(
+                detail,
+                needsSignIn: false,
+                title: hasPrevious ? "Could not refresh (showing previous data)" : "Could not load environments");
             Log($"LIST failed: {ex}");
         }
         finally
         {
             Busy = false;
+            _refreshInFlight = null;
         }
     }
 
@@ -305,6 +353,9 @@ public sealed class EnvironmentsViewModel : ObservableObject
 
     private async Task DeleteSelectedAsync()
     {
+        if (Busy)
+            return;
+
         var selected = Items.Where(i => i.IsSelected && i.CanSelect).ToList();
 
         if (selected.Count == 0)
@@ -327,27 +378,47 @@ public sealed class EnvironmentsViewModel : ObservableObject
             return;
 
         Busy = true;
+        IsDeleting = true;
+        BatchProgress = 0;
+        _deleteCts = new CancellationTokenSource();
+        var ct = _deleteCts.Token;
         var deleted = 0;
         var failures = new List<string>();
         var needsSignIn = false;
+        var cancelled = false;
+        var total = selected.Count;
 
-        Log($"--- delete run: {selected.Count} environment(s)");
+        Log($"--- delete run: {total} environment(s)");
 
         try
         {
             using var client = new EnvironmentsClient(log: Log);
             var instances = _instances();
 
-            foreach (var item in selected)
+            for (var i = 0; i < total; i++)
             {
-                await StopMatchingInstanceAsync(item, instances);
+                if (ct.IsCancellationRequested)
+                {
+                    cancelled = true;
+                    break;
+                }
 
+                var item = selected[i];
+                var step = i + 1;
+                StatusMessage = $"Preparing {step} of {total}: {item.Name}…";
+                await StopMatchingInstanceAsync(item, instances, () =>
+                    StatusMessage = $"Stopping linked session for {step} of {total}: {item.Name}…");
+
+                StatusMessage = $"Deleting {step} of {total}: {item.Name}…";
                 try
                 {
                     await DeleteWithAutoForceAsync(client, item);
                     deleted++;
                     _lastErrors.Remove(item.Id);
                     item.LastError = null;
+                    item.IsSelected = false;
+                    Items.Remove(item);
+                    UpdateCounts();
                 }
                 catch (EnvironmentsApiException ex)
                 {
@@ -366,16 +437,22 @@ public sealed class EnvironmentsViewModel : ObservableObject
                     item.LastError = detail;
                     Log($"DELETE {item.Id} threw: {ex}");
                 }
+
+                BatchProgress = step * 100.0 / total;
             }
         }
         finally
         {
+            IsDeleting = false;
             Busy = false;
+            _deleteCts.Dispose();
+            _deleteCts = null;
         }
 
-        Log($"--- delete run finished: {deleted} deleted, {failures.Count} failed.");
+        Log($"--- delete run finished: {deleted} deleted, {failures.Count} failed, cancelled={cancelled}.");
 
         var attempted = selected.Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
+        StatusMessage = "Updating environment list…";
         await RefreshAsync();
 
         // A server that is still running registers again within seconds, which looks exactly like
@@ -390,30 +467,28 @@ public sealed class EnvironmentsViewModel : ObservableObject
             Log($"[warning] {reappeared.Count} environment(s) re-registered right after deletion.");
         }
 
-        if (failures.Count == 0)
+        if (failures.Count == 0 && !cancelled)
             ClearFailure();
-        else
+        else if (failures.Count > 0)
             SetFailure(
                 string.Join(Environment.NewLine, failures),
                 needsSignIn,
-                needsSignIn ? "Sign-in required" : "The last delete did not finish");
+                needsSignIn
+                    ? "Sign-in required"
+                    : deleted > 0
+                        ? $"Deleted {deleted} of {total}; {failures.Count} failed (retry will only attempt remaining items)"
+                        : "The last delete did not finish");
 
-        StatusMessage = failures.Count == 0
-            ? $"Deleted {deleted} environment(s)."
-            : $"Deleted {deleted}, {failures.Count} issue(s) — details below. Full log: {_log.Path}";
+        StatusMessage = cancelled
+            ? $"Cancelled after deleting {deleted} of {total}. Remaining items stay selected."
+            : failures.Count == 0
+                ? $"Deleted {deleted} of {total} environment(s)."
+                : $"Deleted {deleted} of {total}, {failures.Count} failed — retry will skip completed items. Full log: {_log.Path}";
 
         UpdateCounts();
     }
 
-    /// <summary>
-    /// Stops whatever LiveClaude is running for this environment's directory first.
-    ///
-    /// A directory a server keeps restarting for re-registers a bridge environment moments after it
-    /// is deleted — the "came back" case below — so deleting one for real means stopping that server
-    /// first, not just after the fact. Best effort: a directory nothing is running for, or a server
-    /// this account cannot reach, is not a reason to abandon the delete.
-    /// </summary>
-    private async Task StopMatchingInstanceAsync(EnvironmentViewModel item, IReadOnlyList<InstanceSnapshot> instances)
+    private async Task StopMatchingInstanceAsync(EnvironmentViewModel item, IReadOnlyList<InstanceSnapshot> instances, Action? onStopping = null)
     {
         var directory = item.Environment.Directory;
         if (string.IsNullOrWhiteSpace(directory))
@@ -428,6 +503,7 @@ public sealed class EnvironmentsViewModel : ObservableObject
 
         try
         {
+            onStopping?.Invoke();
             await _stopInstanceAsync(owner.Id);
             Log($"stopped '{owner.Name}' ({owner.Id}) before deleting {item.Name}, so it cannot re-register");
         }

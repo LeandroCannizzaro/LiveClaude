@@ -58,7 +58,7 @@ public partial class MainWindow : Window
         // than on the dispatcher.
         try
         {
-            await TerminalTab.AttachAsync(instanceId);
+            await TerminalTab.AttachAsync(instanceId, openClientIfNeeded: true);
         }
         catch (Exception ex)
         {

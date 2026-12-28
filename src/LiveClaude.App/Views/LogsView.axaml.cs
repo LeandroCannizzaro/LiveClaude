@@ -8,6 +8,9 @@ namespace LiveClaude.App.Views;
 public partial class LogsView : UserControl
 {
     private readonly DispatcherTimer _timer;
+    private long _loadGeneration;
+    private string? _loadedInstanceId;
+    private bool _hasLoadedData;
 
     public LogsView()
     {
@@ -29,9 +32,6 @@ public partial class LogsView : UserControl
         Unloaded += (_, _) => _timer.Stop();
     }
 
-
-
-
     private ShellViewModel? Shell => DataContext as ShellViewModel;
 
     private async Task LoadAsync()
@@ -40,12 +40,41 @@ public partial class LogsView : UserControl
         var instance = InstancePicker.SelectedItem as InstanceViewModel ?? Shell?.SelectedInstance;
 
         if (api is null || instance is null)
+        {
+            LogStatusText.Text = api is null ? "Not connected to supervisor." : "No session selected.";
             return;
+        }
+
+        var generation = ++_loadGeneration;
+        var targetId = instance.Id;
+        var switchedInstance = !string.Equals(_loadedInstanceId, targetId, StringComparison.OrdinalIgnoreCase);
+
+        if (switchedInstance)
+            _hasLoadedData = false;
+
+        LogStatusText.Text = $"Refreshing logs for {instance.Name}…";
 
         try
         {
-            var lines = await api.GetLogTailAsync(instance.Id, 500);
+            var lines = await api.GetLogTailAsync(targetId, 500);
+
+            // Ignore late results if the user switched sessions or triggered a newer refresh.
+            var currentId = (InstancePicker.SelectedItem as InstanceViewModel ?? Shell?.SelectedInstance)?.Id;
+            if (generation != _loadGeneration || !string.Equals(currentId, targetId, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            _loadedInstanceId = targetId;
+            _hasLoadedData = true;
+
+            if (lines.Count == 0)
+            {
+                LogBox.Text = "(No log entries yet)";
+                LogStatusText.Text = $"Loaded {instance.Name} (0 lines).";
+                return;
+            }
+
             var text = string.Join(Environment.NewLine, lines);
+            LogStatusText.Text = $"Loaded {instance.Name} ({lines.Count} lines).";
 
             if (LogBox.Text == text)
                 return;
@@ -58,7 +87,18 @@ public partial class LogsView : UserControl
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or TimeoutException)
         {
-            LogBox.Text = $"Could not read the logs: {ex.Message}";
+            if (generation != _loadGeneration)
+                return;
+
+            if (_hasLoadedData && !switchedInstance)
+            {
+                LogStatusText.Text = $"Showing previous logs — refresh failed: {ex.Message}";
+            }
+            else
+            {
+                LogBox.Text = $"Could not read the logs: {ex.Message}";
+                LogStatusText.Text = "Log load failed.";
+            }
         }
     }
 

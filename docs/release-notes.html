@@ -47,6 +47,16 @@
     <h1>Release Notes</h1>
     <p class="meta">Published releases of LiveClaude.</p>
 
+    <section id="v2.3.3" class="card">
+      <h2>v2.3.3</h2>
+      <div class="meta">Immediate command feedback &amp; phased progress for long-running operations</div>
+      <ul>
+        <li><strong>Dashboard &amp; Supervisor:</strong> Start, Stop, and Restart show immediate per-row feedback (<code>Start requested…</code>, <code>Starting…</code>, <code>Stopping…</code>) and a progress indicator while keeping other sessions operable. Connection loss and errors release controls and recover authoritative state on reconnect.</li>
+        <li><strong>Managed CLI progress over IPC:</strong> CLI installations report real-time phases (version resolution, lock wait, download bytes/percentage, checksum verification, extraction, and executable verification) across Dashboard, Terminal, Sign in, Sessions, and Settings.</li>
+        <li><strong>Sessions, Logs, Hosting &amp; Environments:</strong> Draft indicator for unsaved session edits, stale-result protection in Logs, authorization/verification phases in Service &amp; startup, and item-by-item batch progress (<code>N of M</code>) with cancellation and partial-retry preservation in Environments.</li>
+      </ul>
+    </section>
+
     <section id="v2.3.2" class="card">
       <h2>v2.3.2</h2>
       <p>LiveClaude now passes the project directory explicitly when starting the Codex host. Command Preview shows <code>codex --cd &lt;project&gt; remote-control --no-daemon</code>. A mobile chat can select its own workspace.</p>

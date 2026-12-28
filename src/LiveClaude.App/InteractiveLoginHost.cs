@@ -29,7 +29,7 @@ public sealed class InteractiveLoginHost
     /// cannot login or the CLI is missing (after showing a warning).
     /// </summary>
     public async Task<bool> StartLoginAsync(string productId, string? workingDirectory = null,
-        IReadOnlyDictionary<string, string>? environment = null)
+        IReadOnlyDictionary<string, string>? environment = null, Action<string>? reportStatus = null)
     {
         var product = ProductHost.TryGet(productId);
         var auth = product.AsAuth();
@@ -46,7 +46,12 @@ public sealed class InteractiveLoginHost
             ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
             : workingDirectory.Trim();
 
-        var cliError = await ManagedCli.EnsureAvailableAsync(product, config);
+        reportStatus?.Invoke($"Preparing {product.DisplayName} sign-in…");
+        var cliError = await ManagedCli.EnsureAvailableAsync(
+            product,
+            config,
+            report: null,
+            onProgress: p => reportStatus?.Invoke(p.Message));
         if (cliError is not null)
         {
             await Dialogs.ShowWarningAsync(cliError, $"Sign in — {product.DisplayName}");

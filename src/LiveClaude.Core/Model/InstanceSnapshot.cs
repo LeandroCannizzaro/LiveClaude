@@ -15,6 +15,9 @@ public enum InstanceState
     /// <summary>Preparing the CLI or waiting for the server to report itself ready.</summary>
     Starting,
 
+    /// <summary>Waiting for the server to exit gracefully.</summary>
+    Stopping,
+
     /// <summary>Remote Control server is up.</summary>
     Running,
 
@@ -81,6 +84,12 @@ public sealed class InstanceSnapshot
 
     public string? LastError { get; set; }
 
+    /// <summary>Current operation phase or progress detail (e.g. CLI download or graceful stop).</summary>
+    public string? StatusDetail { get; set; }
+
+    /// <summary>Optional 0..100 progress percentage when an operation has a known total.</summary>
+    public double? ProgressPercent { get; set; }
+
     /// <summary>
     /// Result of <c>git worktree list</c> for <see cref="Directory"/>, refreshed periodically while
     /// the instance runs. Empty when the directory is not a git repository; one entry for a plain
@@ -88,7 +97,7 @@ public sealed class InstanceSnapshot
     /// </summary>
     public List<WorktreeInfo> Worktrees { get; set; } = new();
 
-    public TimeSpan? Uptime => StartedUtc is { } s && State is InstanceState.Running or InstanceState.Starting or InstanceState.NeedsAttention
+    public TimeSpan? Uptime => StartedUtc is { } s && State is InstanceState.Running or InstanceState.Starting or InstanceState.Stopping or InstanceState.NeedsAttention
         ? DateTimeOffset.UtcNow - s
         : null;
 }

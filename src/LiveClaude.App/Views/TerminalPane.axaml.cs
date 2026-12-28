@@ -43,7 +43,7 @@ public partial class TerminalPane : UserControl
     }
 
     /// <summary>Streams a supervised instance's pseudo terminal into this view, in both directions.</summary>
-    public async Task AttachAsync(string instanceId)
+    public async Task AttachAsync(string instanceId, bool openClientIfNeeded = false)
     {
         var instance = Shell?.Instances.FirstOrDefault(item => item.Id == instanceId);
         if (instance is null)
@@ -58,6 +58,12 @@ public partial class TerminalPane : UserControl
         finally
         {
             _syncingInstancePicker = false;
+        }
+
+        if (!instance.CanAttachServerTerminal && openClientIfNeeded)
+        {
+            await OpenClientAsync();
+            return;
         }
 
         var api = Shell?.Api;
@@ -75,16 +81,26 @@ public partial class TerminalPane : UserControl
 
         _attachedInstanceId = instanceId;
         api.TerminalOutput += OnRemoteOutput;
+        StatusText.Text = $"Connecting to '{instance.Name}' terminal…";
 
-        var buffered = await api.AttachAsync(instanceId);
-        Terminal.Clear();
-        if (!string.IsNullOrEmpty(buffered))
-            Terminal.Write(buffered);
+        try
+        {
+            var buffered = await api.AttachAsync(instanceId);
+            Terminal.Clear();
+            if (!string.IsNullOrEmpty(buffered))
+                Terminal.Write(buffered);
 
-        await api.ResizeAsync(instanceId, Terminal.Columns, Terminal.Rows);
+            await api.ResizeAsync(instanceId, Terminal.Columns, Terminal.Rows);
 
-        StatusText.Text = $"Attached to '{instance.Name}' — typing goes straight to the server.";
-        Terminal.Focus();
+            StatusText.Text = $"Attached to '{instance.Name}' — terminal ready for input.";
+            Terminal.Focus();
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or TimeoutException)
+        {
+            api.TerminalOutput -= OnRemoteOutput;
+            _attachedInstanceId = null;
+            StatusText.Text = $"Could not attach to '{instance.Name}': {ex.Message}";
+        }
     }
 
     public async Task DetachAsync()
@@ -120,7 +136,12 @@ public partial class TerminalPane : UserControl
         if (string.IsNullOrWhiteSpace(path) && ProductHost.TryGet(ProductIds.Claude) is { } claude)
         {
             var config = Shell?.Config ?? new AppConfig();
-            var error = await ManagedCli.EnsureAvailableAsync(claude, config, message => StatusText.Text = message);
+            StatusText.Text = $"Preparing {claude.DisplayName} CLI…";
+            var error = await ManagedCli.EnsureAvailableAsync(
+                claude,
+                config,
+                report: null,
+                onProgress: p => Dispatcher.UIThread.Post(() => StatusText.Text = p.Message));
             if (error is not null)
             {
                 StatusText.Text = error;
@@ -147,12 +168,23 @@ public partial class TerminalPane : UserControl
         Terminal.Clear();
 
         _local = new LocalTerminalSession(Terminal);
-        _local.Exited += _ => Dispatcher.UIThread.Post(() => StatusText.Text = "Local process exited.");
-        _local.Start(path, arguments, directory, environment);
+        _local.Exited += code => Dispatcher.UIThread.Post(() =>
+            StatusText.Text = code == 0 ? "Local process exited." : $"Local process exited (code {code}).");
+        try
+        {
+            _local.Start(path, arguments, directory, environment);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Could not start local process: {ex.Message}";
+            Terminal.Write($"\r\n\x1b[31mFailed to start: {ex.Message}\x1b[0m\r\n");
+            StopLocal();
+            return;
+        }
 
         StatusText.Text = arguments.Length == 0
-            ? $"Running the CLI in {directory} — accept the trust prompt, then type /exit."
-            : $"Running '{Path.GetFileNameWithoutExtension(path)} {string.Join(' ', arguments)}' in {directory}.";
+            ? $"Terminal ready in {directory} — accept the trust prompt, then type /exit."
+            : $"Terminal ready ({Path.GetFileNameWithoutExtension(path)} {string.Join(' ', arguments)}) — follow any prompt or browser sign-in.";
 
         Terminal.Focus();
     }
@@ -228,7 +260,9 @@ public partial class TerminalPane : UserControl
             DirectoryBox.Text = folder;
     }
 
-    private async void OnOpenClient(object? sender, RoutedEventArgs e)
+    private async void OnOpenClient(object? sender, RoutedEventArgs e) => await OpenClientAsync();
+
+    private async Task OpenClientAsync()
     {
         var directory = (DirectoryBox.Text ?? "").Trim();
 
@@ -246,9 +280,17 @@ public partial class TerminalPane : UserControl
         }
 
         var config = Shell?.Config ?? new AppConfig();
-        var error = await ManagedCli.EnsureAvailableAsync(product, config);
+        var session = SelectedInstance?.Config?.Clone() ?? new SessionConfig { ProductId = product.Id };
+        session.Directory = directory;
+        StatusText.Text = $"Preparing {product.DisplayName} client…";
+        var error = await ManagedCli.EnsureAvailableAsync(
+            product,
+            config,
+            report: null,
+            onProgress: p => Dispatcher.UIThread.Post(() => StatusText.Text = p.Message));
         if (error is not null)
         {
+            StatusText.Text = error;
             await Dialogs.ShowWarningAsync(error);
             return;
         }
@@ -256,8 +298,6 @@ public partial class TerminalPane : UserControl
         if (product.ResolveExecutable(config) is not { } executable)
             return;
 
-        var session = SelectedInstance?.Config?.Clone() ?? new SessionConfig { ProductId = product.Id };
-        session.Directory = directory;
         var launch = product is IInteractiveAgentProduct interactive
             ? interactive.BuildInteractiveLaunch(session, config)
             : new LaunchPlan(executable, [], directory, session.Environment);

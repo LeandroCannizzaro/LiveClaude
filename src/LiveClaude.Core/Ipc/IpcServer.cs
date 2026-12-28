@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using LiveClaude.Abstractions;
 using LiveClaude.Core.Model;
+using LiveClaude.Core.Products;
 using LiveClaude.Core.Supervision;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -56,6 +57,7 @@ public sealed class IpcServer : IAsyncDisposable
 
         _supervisor.StatusChanged += OnStatusChanged;
         _supervisor.TerminalOutput += OnTerminalOutput;
+        _supervisor.CliInstallProgress += OnCliInstallProgress;
         _acceptLoop = Task.Run(() => AcceptLoopAsync(_cts.Token));
     }
 
@@ -102,6 +104,9 @@ public sealed class IpcServer : IAsyncDisposable
 
     private void OnStatusChanged(SupervisorStatus status) =>
         Broadcast(IpcProtocol.Events.Status, status);
+
+    private void OnCliInstallProgress(CliInstallProgress progress) =>
+        Broadcast(IpcProtocol.Events.CliInstallProgress, progress);
 
     private void OnTerminalOutput(string id, string data)
     {
@@ -206,6 +211,7 @@ public sealed class IpcServer : IAsyncDisposable
     {
         _supervisor.StatusChanged -= OnStatusChanged;
         _supervisor.TerminalOutput -= OnTerminalOutput;
+        _supervisor.CliInstallProgress -= OnCliInstallProgress;
         _cts?.Cancel();
 
         if (_acceptLoop is not null)

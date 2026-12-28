@@ -56,6 +56,7 @@ public static class IpcProtocol
     {
         public const string Status = "event.status";
         public const string Terminal = "event.terminal";
+        public const string CliInstallProgress = "event.cliProgress";
     }
 }
 

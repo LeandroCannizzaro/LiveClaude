@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using LiveClaude.Abstractions;
 using LiveClaude.Core.Model;
+using LiveClaude.Core.Products;
 using LiveClaude.Core.Supervision;
 
 namespace LiveClaude.Core.Ipc;
@@ -37,6 +38,7 @@ public sealed class IpcSupervisorClient : ISupervisorApi
     public event Action<SupervisorStatus>? StatusChanged;
     public event Action<string, string>? TerminalOutput;
     public event Action<bool>? ConnectionChanged;
+    public event Action<CliInstallProgress>? CliInstallProgress;
 
     /// <summary>Tries to connect once; returns false when no supervisor is listening.</summary>
     public async Task<bool> TryConnectAsync(TimeSpan timeout, CancellationToken ct = default)
@@ -147,6 +149,12 @@ public sealed class IpcSupervisorClient : ISupervisorApi
                 var chunk = envelope.Payload?.Deserialize<TerminalChunk>(IpcProtocol.Json);
                 if (chunk is not null)
                     TerminalOutput?.Invoke(chunk.Id, chunk.Data);
+                break;
+
+            case IpcProtocol.Events.CliInstallProgress:
+                var progress = envelope.Payload?.Deserialize<CliInstallProgress>(IpcProtocol.Json);
+                if (progress is not null)
+                    CliInstallProgress?.Invoke(progress);
                 break;
         }
     }

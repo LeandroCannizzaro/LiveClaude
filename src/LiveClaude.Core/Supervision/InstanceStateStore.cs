@@ -6,6 +6,7 @@ namespace LiveClaude.Core.Supervision;
 /// <summary>State that must outlive the supervisor process, so a reboot can still reattach.</summary>
 public sealed class PersistedInstanceState
 {
+    public bool? RequestedRunning { get; set; }
     public DateTimeOffset? LastStopUtc { get; set; }
     public string? LastSessionUrl { get; set; }
     public int RestartCount { get; set; }
@@ -47,11 +48,26 @@ public sealed class InstanceStateStore
     {
         try
         {
-            File.WriteAllText(PathFor(instanceId), JsonSerializer.Serialize(state, Options));
+            SaveRequired(instanceId, state);
         }
         catch (IOException)
         {
             // best effort
+        }
+    }
+
+    internal void SaveRequired(string instanceId, PersistedInstanceState state)
+    {
+        var path = PathFor(instanceId);
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, JsonSerializer.Serialize(state, Options));
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporary);
         }
     }
 

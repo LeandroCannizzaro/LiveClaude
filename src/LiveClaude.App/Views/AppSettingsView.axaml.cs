@@ -29,13 +29,26 @@ public partial class AppSettingsView : UserControl
         var label = button.Content;
         button.IsEnabled = false;
         button.Content = "Installing…";
+        var gen = shell.SettingsOperation.Begin("installCli", product.Id, $"Preparing {product.DisplayName} CLI…", OperationStatus.Running);
         try
         {
-            var error = await ManagedCli.EnsureAvailableAsync(product, config, update: true);
+            var error = await ManagedCli.EnsureAvailableAsync(
+                product,
+                config,
+                report: null,
+                onProgress: p => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    shell.SettingsOperation.Advance(gen, OperationStatus.Running, p.Message, p.ProgressPercent)),
+                update: true);
             if (error is not null)
+            {
+                shell.SettingsOperation.Fail(gen, error);
                 await Dialogs.ShowWarningAsync(error, $"Install {product.DisplayName}");
+            }
             else
-                shell.RefreshCliInstalls();
+            {
+                await shell.RefreshCliInstallsAsync();
+                shell.SettingsOperation.Complete(gen, $"{product.DisplayName} CLI is ready.");
+            }
         }
         finally
         {

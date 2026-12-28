@@ -37,6 +37,9 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
     private double _updateProgress;
     private bool _isUpdateProgressIndeterminate;
     private string _updateStatusText = "";
+    private bool _isRefreshing;
+    private Task? _refreshInFlight;
+    private bool _refreshRequestedAgain;
 
     public ShellViewModel()
     {
@@ -57,9 +60,9 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
 
         RefreshCommand = new RelayCommand(_ => RefreshAsync());
         ReconnectCommand = new RelayCommand(_ => ConnectAsync(force: true));
-        StartCommand = new RelayCommand(p => WithInstance(p, id => _api!.StartInstanceAsync(id)));
-        StopCommand = new RelayCommand(p => WithInstance(p, id => _api!.StopInstanceAsync(id)));
-        RestartCommand = new RelayCommand(p => WithInstance(p, id => _api!.RestartInstanceAsync(id)));
+        StartCommand = new RelayCommand(p => WithInstance(p, "start", "Start requested…", id => _api!.StartInstanceAsync(id)));
+        StopCommand = new RelayCommand(p => WithInstance(p, "stop", "Stopping…", id => _api!.StopInstanceAsync(id)));
+        RestartCommand = new RelayCommand(p => WithInstance(p, "restart", "Restarting — stopping…", id => _api!.RestartInstanceAsync(id)));
         SignInCommand = new RelayCommand(p => SignInAsync(p));
         NewSessionCommand = new RelayCommand(_ =>
         {
@@ -176,6 +179,22 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
         get => _isConnected;
         private set => SetProperty(ref _isConnected, value);
     }
+
+    public bool IsRefreshing
+    {
+        get => _isRefreshing;
+        private set
+        {
+            if (SetProperty(ref _isRefreshing, value))
+                OnPropertyChanged(nameof(RefreshButtonText));
+        }
+    }
+
+    public string RefreshButtonText => IsRefreshing ? "Refreshing…" : "Refresh";
+
+    public OperationState SessionOperation { get; } = new();
+
+    public OperationState SettingsOperation { get; } = new();
 
     public int SelectedTabIndex
     {
@@ -453,11 +472,21 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
         }
 
         _api.StatusChanged += OnStatusChanged;
+        _api.CliInstallProgress += OnCliInstallProgress;
         _api.ConnectionChanged += connected => Dispatcher.UIThread.Post(() =>
         {
             IsConnected = connected;
             if (!connected)
+            {
                 ConnectionText = "Supervisor disconnected — reconnecting…";
+                foreach (var instance in Instances)
+                    instance.OnConnectionLost();
+            }
+            else
+            {
+                ConnectionText = "Reconnected — refreshing…";
+                _ = RefreshAsync();
+            }
         });
 
         IsConnected = true;
@@ -466,6 +495,12 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
 
         _ = CheckForUpdatesAsync(userInitiated: false);
     }
+
+    private void OnCliInstallProgress(CliInstallProgress progress) => Dispatcher.UIThread.Post(() =>
+    {
+        foreach (var instance in Instances)
+            instance.ApplyCliProgress(progress);
+    });
 
     /// <summary>
     /// Starts interactive login for a product id, instance, or defaults to Claude.
@@ -512,54 +547,96 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
         "Everything the supervised server printed, with escape sequences stripped. " +
         $"Full files live under {ConfigStore.LogDirectory}.";
 
-    public void RefreshCliInstalls()
+    public void RefreshCliInstalls() => _ = RefreshCliInstallsAsync();
+
+    public async Task RefreshCliInstallsAsync()
     {
-        DetectedClaudeInstalls = ProductHost.TryGet(ProductIds.Claude)?.ListInstalls(_config) ?? [];
-        DetectedCursorInstalls = ProductHost.TryGet(ProductIds.Cursor)?.ListInstalls(_config) ?? [];
-        DetectedCodexInstalls = ProductHost.TryGet(ProductIds.Codex)?.ListInstalls(_config) ?? [];
-        DetectedAntigravityInstalls = ProductHost.TryGet(ProductIds.Antigravity)?.ListInstalls(_config) ?? [];
+        var configSnapshot = _config;
+        var (claude, cursor, codex, antigravity) = await Task.Run(() => (
+            ProductHost.TryGet(ProductIds.Claude)?.ListInstalls(configSnapshot) ?? [],
+            ProductHost.TryGet(ProductIds.Cursor)?.ListInstalls(configSnapshot) ?? [],
+            ProductHost.TryGet(ProductIds.Codex)?.ListInstalls(configSnapshot) ?? [],
+            ProductHost.TryGet(ProductIds.Antigravity)?.ListInstalls(configSnapshot) ?? []));
+
+        DetectedClaudeInstalls = claude;
+        DetectedCursorInstalls = cursor;
+        DetectedCodexInstalls = codex;
+        DetectedAntigravityInstalls = antigravity;
         OnPropertyChanged(nameof(DetectedClaudeInstalls));
         OnPropertyChanged(nameof(DetectedCursorInstalls));
         OnPropertyChanged(nameof(DetectedCodexInstalls));
         OnPropertyChanged(nameof(DetectedAntigravityInstalls));
     }
 
-    public async Task RefreshAsync()
+    public Task RefreshAsync()
     {
         if (_api is null)
-            return;
+            return Task.CompletedTask;
 
-        _config = await _api.GetConfigAsync();
-        RefreshCliInstalls();
+        if (_refreshInFlight is not null)
+        {
+            _refreshRequestedAgain = true;
+            return _refreshInFlight;
+        }
 
-        var status = await _api.GetStatusAsync();
-        OnStatusChanged(status);
+        _refreshInFlight = RunRefreshLoopAsync();
+        return _refreshInFlight;
+    }
 
-        OnPropertyChanged(nameof(ClaudeCliSource));
-        OnPropertyChanged(nameof(CursorCliSource));
-        OnPropertyChanged(nameof(AntigravityCliSource));
-        OnPropertyChanged(nameof(CodexCliSource));
-        OnPropertyChanged(nameof(ClaudePath));
-        OnPropertyChanged(nameof(CursorPath));
-        OnPropertyChanged(nameof(CursorApiKeyPath));
-        OnPropertyChanged(nameof(CursorAuthTokenFile));
-        OnPropertyChanged(nameof(CursorAutoPatchWindowsSqlite));
-        OnPropertyChanged(nameof(CodexPath));
-        OnPropertyChanged(nameof(CodexDeviceLogin));
-        OnPropertyChanged(nameof(AntigravityPath));
-        OnPropertyChanged(nameof(BackoffInitialSeconds));
-        OnPropertyChanged(nameof(BackoffMaxSeconds));
-        OnPropertyChanged(nameof(BackoffMaxRestarts));
-        OnPropertyChanged(nameof(LogMaxSizeMb));
-        OnPropertyChanged(nameof(HealthCheckSeconds));
-        OnPropertyChanged(nameof(LogTailLines));
-        OnPropertyChanged(nameof(UsePseudoConsole));
-        OnPropertyChanged(nameof(BackoffMultiplier));
-        OnPropertyChanged(nameof(BackoffResetAfterHealthySeconds));
-        OnPropertyChanged(nameof(GracefulStopSeconds));
-        OnPropertyChanged(nameof(TrackEnvironments));
-        OnPropertyChanged(nameof(ShowEnvironmentsTab));
-        Theme.LoadFrom(_config.Theme);
+    private async Task RunRefreshLoopAsync()
+    {
+        IsRefreshing = true;
+        try
+        {
+            do
+            {
+                _refreshRequestedAgain = false;
+                if (_api is null)
+                    break;
+
+                _config = await _api.GetConfigAsync();
+                await RefreshCliInstallsAsync();
+
+                var status = await _api.GetStatusAsync();
+                OnStatusChanged(status);
+
+                OnPropertyChanged(nameof(ClaudeCliSource));
+                OnPropertyChanged(nameof(CursorCliSource));
+                OnPropertyChanged(nameof(AntigravityCliSource));
+                OnPropertyChanged(nameof(CodexCliSource));
+                OnPropertyChanged(nameof(ClaudePath));
+                OnPropertyChanged(nameof(CursorPath));
+                OnPropertyChanged(nameof(CursorApiKeyPath));
+                OnPropertyChanged(nameof(CursorAuthTokenFile));
+                OnPropertyChanged(nameof(CursorAutoPatchWindowsSqlite));
+                OnPropertyChanged(nameof(CodexPath));
+                OnPropertyChanged(nameof(CodexDeviceLogin));
+                OnPropertyChanged(nameof(AntigravityPath));
+                OnPropertyChanged(nameof(BackoffInitialSeconds));
+                OnPropertyChanged(nameof(BackoffMaxSeconds));
+                OnPropertyChanged(nameof(BackoffMaxRestarts));
+                OnPropertyChanged(nameof(LogMaxSizeMb));
+                OnPropertyChanged(nameof(HealthCheckSeconds));
+                OnPropertyChanged(nameof(LogTailLines));
+                OnPropertyChanged(nameof(UsePseudoConsole));
+                OnPropertyChanged(nameof(BackoffMultiplier));
+                OnPropertyChanged(nameof(BackoffResetAfterHealthySeconds));
+                OnPropertyChanged(nameof(GracefulStopSeconds));
+                OnPropertyChanged(nameof(TrackEnvironments));
+                OnPropertyChanged(nameof(ShowEnvironmentsTab));
+                Theme.LoadFrom(_config.Theme);
+            }
+            while (_refreshRequestedAgain);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or TimeoutException)
+        {
+            ConnectionText = $"Refresh failed: {ex.Message}";
+        }
+        finally
+        {
+            IsRefreshing = false;
+            _refreshInFlight = null;
+        }
     }
 
     private void OnStatusChanged(SupervisorStatus status) => Dispatcher.UIThread.Post(() =>
@@ -596,61 +673,90 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
 
     private async Task SaveSessionAsync()
     {
-        if (_api is null)
+        if (_api is null || SessionOperation.IsBusy)
             return;
 
         var session = Editor.ToConfig();
-        var error = session.Validate()
-                    ?? ProductHost.TryGet(session.ProductId)?.Validate(session, _config);
-        if (error is null && session.ProductId == ProductIds.Codex && !session.Codex.UseNativeRemoteControl &&
-            _config.Sessions.Any(s => s.Id != session.Id && s.Enabled && session.Enabled &&
-                                      s.ProductId == ProductIds.Codex && !s.Codex.UseNativeRemoteControl &&
-                                      s.Codex.Port == session.Codex.Port))
-            error = "Another enabled Codex session uses this port.";
-
-        if (error is not null)
-        {
-            await Dialogs.ShowWarningAsync(error, "Session not saved");
-            return;
-        }
+        var name = string.IsNullOrWhiteSpace(session.Name) ? "session" : session.Name;
+        var gen = SessionOperation.Begin("save", session.Id, $"Validating '{name}'…", OperationStatus.Running);
 
         try
         {
-            Editor.LoadFrom(await _api.UpsertSessionAsync(session));
+            var error = session.Validate()
+                        ?? ProductHost.TryGet(session.ProductId)?.Validate(session, _config);
+            if (error is null && session.ProductId == ProductIds.Codex && !session.Codex.UseNativeRemoteControl &&
+                _config.Sessions.Any(s => s.Id != session.Id && s.Enabled && session.Enabled &&
+                                          s.ProductId == ProductIds.Codex && !s.Codex.UseNativeRemoteControl &&
+                                          s.Codex.Port == session.Codex.Port))
+                error = "Another enabled Codex session uses this port.";
+
+            if (error is not null)
+            {
+                SessionOperation.Fail(gen, error);
+                await Dialogs.ShowWarningAsync(error, "Session not saved");
+                return;
+            }
+
+            SessionOperation.Advance(gen, OperationStatus.Running, $"Saving '{name}' and applying to supervisor…");
+            var saved = await _api.UpsertSessionAsync(session);
+            Editor.LoadFrom(saved);
+            await RefreshAsync();
+            SessionOperation.Complete(gen, $"Saved '{saved.Name}'.");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException)
         {
+            SessionOperation.Fail(gen, $"Could not save '{name}': {ex.Message}");
             await Dialogs.ShowWarningAsync(ex.Message, "Session not saved");
-            return;
         }
-        await RefreshAsync();
     }
 
     private async Task DeleteSessionAsync()
     {
-        if (_api is null || Editor.IsNew)
+        if (_api is null || Editor.IsNew || SessionOperation.IsBusy)
             return;
 
+        var name = string.IsNullOrWhiteSpace(Editor.Name) ? "session" : Editor.Name;
         var confirmed = await Dialogs.ConfirmAsync(
-            $"Remove '{Editor.Name}' from LiveClaude?\n\nThe Remote Control server stops; nothing is deleted on disk.",
+            $"Remove '{name}' from LiveClaude?\n\nThe Remote Control server stops; nothing is deleted on disk.",
             "Remove session");
 
         if (!confirmed)
             return;
 
-        await _api.DeleteSessionAsync(Editor.Id);
-        Editor.LoadNew();
-        await RefreshAsync();
+        var gen = SessionOperation.Begin("delete", Editor.Id, $"Removing '{name}' and stopping server…", OperationStatus.Running);
+        try
+        {
+            await _api.DeleteSessionAsync(Editor.Id);
+            Editor.LoadNew();
+            await RefreshAsync();
+            SessionOperation.Complete(gen, $"Removed '{name}'.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException)
+        {
+            SessionOperation.Fail(gen, $"Could not remove '{name}': {ex.Message}");
+            await Dialogs.ShowWarningAsync(ex.Message, "Session not removed");
+        }
     }
 
     private async Task SaveSettingsAsync()
     {
-        if (_api is null)
+        if (_api is null || SettingsOperation.IsBusy)
             return;
 
-        _config.Theme = Theme.ToSettings();
-        await _api.SaveSettingsAsync(_config);
-        await RefreshAsync();
+        var gen = SettingsOperation.Begin("saveSettings", "settings", "Saving settings and applying to supervisor…", OperationStatus.Running);
+        try
+        {
+            _config.Theme = Theme.ToSettings();
+            await _api.SaveSettingsAsync(_config);
+            SettingsOperation.Advance(gen, OperationStatus.Running, "Detecting CLI executables…");
+            await RefreshAsync();
+            SettingsOperation.Complete(gen, "Settings saved and applied.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException)
+        {
+            SettingsOperation.Fail(gen, $"Could not save settings: {ex.Message}");
+            await Dialogs.ShowWarningAsync(ex.Message, "Settings not saved");
+        }
     }
 
     public async Task CheckForUpdatesAsync(bool userInitiated)
@@ -716,6 +822,7 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
         {
             var notes = update.Manifest.NotesUrl?.ToString()
                         ?? UpdateChecker.ReleaseNotesUrl(UpdateChecker.ManifestUrl()).ToString();
+            UpdateStatusText = $"Manual update required: download v{update.Version.ToString(3)} from release notes";
             var open = await Dialogs.ConfirmAsync(
                 $"Version v{update.Version.ToString(3)} is available, but this copy is not an installed package.\n\nOpen the release notes in your browser?",
                 "Update available");
@@ -777,14 +884,49 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
-    private async Task WithInstance(object? parameter, Func<string, Task> action)
+    private async Task WithInstance(object? parameter, string operationKind, string initialMessage, Func<string, Task> action)
     {
         var id = parameter as string ?? (parameter as InstanceViewModel)?.Id ?? SelectedInstance?.Id;
         if (id is null || _api is null)
             return;
 
-        await action(id);
-        await RefreshAsync();
+        var instance = Instances.FirstOrDefault(i => string.Equals(i.Id, id, StringComparison.OrdinalIgnoreCase));
+        if (instance is null || instance.Operation.IsBusy)
+            return;
+
+        var allowed = operationKind switch
+        {
+            "start" => instance.CanStart,
+            "stop" => instance.CanStop,
+            "restart" => instance.CanRestart,
+            _ => true
+        };
+        if (!allowed)
+            return;
+
+        var gen = instance.Operation.Begin(operationKind, id, initialMessage, OperationStatus.Requested);
+        try
+        {
+            await action(id);
+
+            if (instance.Operation.IsCurrent(gen) && instance.Operation.Status == OperationStatus.Requested)
+            {
+                var nextMessage = operationKind switch
+                {
+                    "start" => "Starting…",
+                    "stop" => "Stopping…",
+                    "restart" => "Restarting…",
+                    _ => initialMessage
+                };
+                instance.Operation.Advance(gen, OperationStatus.Running, nextMessage);
+            }
+
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            instance.Operation.Fail(gen, ex.Message);
+        }
     }
 
     /// <summary>

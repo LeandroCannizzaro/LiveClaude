@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Net;
@@ -12,6 +13,24 @@ namespace LiveClaude.Core.Products;
 public static class ManagedCli
 {
     private static readonly HttpClient Http = new();
+    private static readonly ConcurrentDictionary<string, CliInstallProgress> ActiveInstalls = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Raised whenever any managed CLI installation changes phase or download progress.</summary>
+    public static event Action<CliInstallProgress>? ProgressChanged;
+
+    public static CliInstallProgress? GetActiveInstall(string productId) =>
+        ActiveInstalls.TryGetValue(productId, out var progress) ? progress : null;
+
+    private static void PublishProgress(CliInstallProgress progress, Action<CliInstallProgress>? onProgress)
+    {
+        if (progress.Phase is CliInstallPhase.Available or CliInstallPhase.Failed)
+            ActiveInstalls.TryRemove(progress.ProductId, out _);
+        else
+            ActiveInstalls[progress.ProductId] = progress;
+
+        onProgress?.Invoke(progress);
+        ProgressChanged?.Invoke(progress);
+    }
 
     public static bool IsAvailable(string productId) => GetPackage(productId) is not null;
 
@@ -128,8 +147,12 @@ public static class ManagedCli
         return plan with { ExecutablePath = node, Arguments = [entryPoint, .. plan.Arguments], Environment = environment };
     }
 
+    public static Task<string?> EnsureAvailableAsync(IAgentProduct product, AppConfig config,
+        Action<string>? report = null, CancellationToken cancellationToken = default, bool update = false) =>
+        EnsureAvailableAsync(product, config, report, onProgress: null, cancellationToken, update);
+
     public static async Task<string?> EnsureAvailableAsync(IAgentProduct product, AppConfig config,
-        Action<string>? report = null, CancellationToken cancellationToken = default, bool update = false)
+        Action<string>? report, Action<CliInstallProgress>? onProgress, CancellationToken cancellationToken = default, bool update = false)
     {
         if (!update && product.ResolveExecutable(config) is not null)
             return null;
@@ -144,22 +167,51 @@ public static class ManagedCli
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(10));
+        void Report(CliInstallProgress progress)
+        {
+            PublishProgress(progress, onProgress);
+            report?.Invoke(progress.Message);
+        }
+
         try
         {
-            report?.Invoke($"Installing {product.DisplayName} CLI {package.Version}…");
-            await InstallAsync(ProductDirectory(product.Id), product.Id, package, update, timeout.Token).ConfigureAwait(false);
-            return Installed(product.Id) is null
-                ? $"The managed {product.DisplayName} CLI is missing after installation. Try again."
-                : null;
+            Report(new CliInstallProgress(
+                product.Id,
+                product.DisplayName,
+                package.Version,
+                CliInstallPhase.Resolving,
+                $"Resolving {product.DisplayName} CLI {package.Version} ({RuntimeInformation.ProcessArchitecture})…"));
+
+            await InstallAsync(ProductDirectory(product.Id), product.Id, product.DisplayName, package, update, Report, timeout.Token)
+                .ConfigureAwait(false);
+
+            if (Installed(product.Id) is null)
+            {
+                var missing = $"The managed {product.DisplayName} CLI is missing after installation. Try again.";
+                Report(new CliInstallProgress(product.Id, product.DisplayName, package.Version, CliInstallPhase.Failed, missing));
+                return missing;
+            }
+
+            return null;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return $"Installing {product.DisplayName} CLI timed out. Try again.";
+            var msg = $"Installing {product.DisplayName} CLI timed out. Try again.";
+            Report(new CliInstallProgress(product.Id, product.DisplayName, package.Version, CliInstallPhase.Failed, msg));
+            return msg;
+        }
+        catch (OperationCanceledException)
+        {
+            var msg = $"Installing {product.DisplayName} CLI was cancelled.";
+            Report(new CliInstallProgress(product.Id, product.DisplayName, package.Version, CliInstallPhase.Failed, msg));
+            throw;
         }
         catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException
                                        or System.ComponentModel.Win32Exception or InvalidOperationException or InvalidDataException)
         {
-            return $"Installing {product.DisplayName} CLI failed: {ex.Message}";
+            var msg = $"Installing {product.DisplayName} CLI failed: {ex.Message}";
+            Report(new CliInstallProgress(product.Id, product.DisplayName, package.Version, CliInstallPhase.Failed, msg));
+            return msg;
         }
     }
 
@@ -214,12 +266,36 @@ public static class ManagedCli
         }
     }
 
-    private static async Task InstallAsync(string root, string productId, CliPackage package, bool update, CancellationToken ct)
+    private static async Task InstallAsync(
+        string root,
+        string productId,
+        string displayName,
+        CliPackage package,
+        bool update,
+        Action<CliInstallProgress> report,
+        CancellationToken ct)
     {
         Directory.CreateDirectory(root);
-        await using var installLock = await AcquireLockAsync(Path.Combine(root, ".install.lock"), ct).ConfigureAwait(false);
+        await using var installLock = await AcquireLockAsync(
+            Path.Combine(root, ".install.lock"),
+            () => report(new CliInstallProgress(
+                productId,
+                displayName,
+                package.Version,
+                CliInstallPhase.WaitingForLock,
+                $"Waiting for another {displayName} CLI installation…")),
+            ct).ConfigureAwait(false);
+
         if (Installed(productId, root) is { } installed && (!update || installed.Version == package.Version))
+        {
+            report(new CliInstallProgress(
+                productId,
+                displayName,
+                installed.Version,
+                CliInstallPhase.Available,
+                $"{displayName} CLI {installed.Version} is available."));
             return;
+        }
 
         // Stage under the destination root so publishing never crosses filesystems.
         var staging = Path.Combine(root, $".staging-{Guid.NewGuid():N}");
@@ -231,13 +307,22 @@ public static class ManagedCli
             var download = Path.Combine(staging, "download");
             try
             {
-                await DownloadAsync(package.Url, download, ct).ConfigureAwait(false);
+                await DownloadAsync(package.Url, download, productId, displayName, package.Version, usingMirror: false, report, ct)
+                    .ConfigureAwait(false);
             }
             catch (Exception ex) when (package.MirrorUrl is { } mirror && !ct.IsCancellationRequested &&
                                        (ex is HttpRequestException or IOException))
             {
-                await DownloadAsync(mirror, download, ct).ConfigureAwait(false);
+                await DownloadAsync(mirror, download, productId, displayName, package.Version, usingMirror: true, report, ct)
+                    .ConfigureAwait(false);
             }
+
+            report(new CliInstallProgress(
+                productId,
+                displayName,
+                package.Version,
+                CliInstallPhase.VerifyingChecksum,
+                $"Verifying {displayName} CLI {package.Version} checksum…"));
 
             await using (var downloaded = File.OpenRead(download))
             {
@@ -247,6 +332,15 @@ public static class ManagedCli
                 if (!Convert.ToHexString(sha).Equals(expected, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("The downloaded package did not match its published checksum.");
             }
+
+            report(new CliInstallProgress(
+                productId,
+                displayName,
+                package.Version,
+                CliInstallPhase.Extracting,
+                package.IsArchive || package.Url.EndsWith(".zip", StringComparison.Ordinal)
+                    ? $"Extracting {displayName} CLI {package.Version}…"
+                    : $"Copying {displayName} CLI {package.Version}…"));
 
             var executable = Path.Combine(payload, package.Executable);
             if (package.Url.EndsWith(".zip", StringComparison.Ordinal))
@@ -270,6 +364,13 @@ public static class ManagedCli
             if (!File.Exists(executable))
                 throw new InvalidDataException("The package did not contain the expected executable.");
 
+            report(new CliInstallProgress(
+                productId,
+                displayName,
+                package.Version,
+                CliInstallPhase.VerifyingExecutable,
+                $"Verifying {displayName} CLI {package.Version} executable…"));
+
             var probe = PrepareManagedLaunch(productId, new LaunchPlan(executable, ["--version"], payload,
                 new Dictionary<string, string>()));
             var version = await ProcessRunner.RunAsync(probe.ExecutablePath, probe.Arguments, payload, ct, probe.Environment)
@@ -284,6 +385,12 @@ public static class ManagedCli
                 {
                     // A previous attempt may have completed the directory move before activation.
                     await PublishVersionAsync(staging, root, package.Version, ct).ConfigureAwait(false);
+                    report(new CliInstallProgress(
+                        productId,
+                        displayName,
+                        package.Version,
+                        CliInstallPhase.Available,
+                        $"{displayName} CLI {package.Version} is ready."));
                     return;
                 }
 
@@ -292,6 +399,12 @@ public static class ManagedCli
 
             Directory.Move(payload, destination);
             await PublishVersionAsync(staging, root, package.Version, ct).ConfigureAwait(false);
+            report(new CliInstallProgress(
+                productId,
+                displayName,
+                package.Version,
+                CliInstallPhase.Available,
+                $"{displayName} CLI {package.Version} is ready."));
         }
         finally
         {
@@ -306,7 +419,15 @@ public static class ManagedCli
         File.Move(pointer, ActiveVersionFile(root), overwrite: true);
     }
 
-    private static async Task DownloadAsync(string url, string destination, CancellationToken ct)
+    private static async Task DownloadAsync(
+        string url,
+        string destination,
+        string productId,
+        string displayName,
+        string version,
+        bool usingMirror,
+        Action<CliInstallProgress> report,
+        CancellationToken ct)
     {
         const int maxAttempts = 4;
         for (var attempt = 1; ; attempt++)
@@ -333,6 +454,35 @@ public static class ManagedCli
                     response.Content.Headers.ContentRange?.From != offset)
                     throw new InvalidDataException("The server returned an unexpected download range.");
 
+                long? totalBytes = response.StatusCode == HttpStatusCode.PartialContent
+                    ? response.Content.Headers.ContentRange?.Length
+                      ?? (response.Content.Headers.ContentLength is { } cl ? offset + cl : null)
+                    : response.Content.Headers.ContentLength;
+
+                long received = append ? offset : 0;
+                var prefix = usingMirror
+                    ? "Downloading (mirror)"
+                    : append
+                        ? "Resuming download"
+                        : "Downloading";
+
+                string FormatDownloadMessage(long bytes) => totalBytes is > 0
+                    ? $"{prefix} {displayName} CLI {version} ({CliInstallProgress.FormatBytes(bytes)} / {CliInstallProgress.FormatBytes(totalBytes.Value)})…"
+                    : $"{prefix} {displayName} CLI {version} ({CliInstallProgress.FormatBytes(bytes)})…";
+
+                report(new CliInstallProgress(
+                    productId,
+                    displayName,
+                    version,
+                    CliInstallPhase.Downloading,
+                    FormatDownloadMessage(received),
+                    received,
+                    totalBytes,
+                    append,
+                    usingMirror));
+
+                var lastReportTick = Environment.TickCount64;
+
                 await using var input = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                 await using var output = new FileStream(destination, append ? FileMode.Append : FileMode.Create,
                     FileAccess.Write, FileShare.None, bufferSize: 64 * 1024, FileOptions.Asynchronous);
@@ -344,9 +494,38 @@ public static class ManagedCli
                     var read = await input.ReadAsync(buffer, idle.Token).ConfigureAwait(false);
                     idle.CancelAfter(Timeout.InfiniteTimeSpan);
                     if (read == 0)
+                    {
+                        report(new CliInstallProgress(
+                            productId,
+                            displayName,
+                            version,
+                            CliInstallPhase.Downloading,
+                            FormatDownloadMessage(received),
+                            received,
+                            totalBytes,
+                            append,
+                            usingMirror));
                         return;
+                    }
 
                     await output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                    received += read;
+
+                    var now = Environment.TickCount64;
+                    if (now - lastReportTick >= 100)
+                    {
+                        lastReportTick = now;
+                        report(new CliInstallProgress(
+                            productId,
+                            displayName,
+                            version,
+                            CliInstallPhase.Downloading,
+                            FormatDownloadMessage(received),
+                            received,
+                            totalBytes,
+                            append,
+                            usingMirror));
+                    }
                 }
             }
             catch (Exception ex) when (!ct.IsCancellationRequested &&
@@ -365,8 +544,9 @@ public static class ManagedCli
         }
     }
 
-    private static async Task<FileStream> AcquireLockAsync(string path, CancellationToken ct)
+    private static async Task<FileStream> AcquireLockAsync(string path, Action onWaiting, CancellationToken ct)
     {
+        var notified = false;
         while (true)
         {
             ct.ThrowIfCancellationRequested();
@@ -376,6 +556,12 @@ public static class ManagedCli
             }
             catch (IOException)
             {
+                if (!notified)
+                {
+                    notified = true;
+                    onWaiting();
+                }
+
                 await Task.Delay(250, ct).ConfigureAwait(false);
             }
         }

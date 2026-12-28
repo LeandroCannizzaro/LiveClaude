@@ -18,6 +18,16 @@ public partial class CodexMobilePairing : UserControl
 
     private async void OnOpenPairing(object? sender, RoutedEventArgs e)
     {
+        var button = sender as Button;
+        var originalContent = button?.Content;
+        if (button is not null)
+        {
+            if (!button.IsEnabled)
+                return;
+            button.IsEnabled = false;
+            button.Content = "Opening ChatGPT…";
+        }
+
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         try
         {
@@ -41,13 +51,22 @@ public partial class CodexMobilePairing : UserControl
                         return;
                 }
             }
+
+            await Dialogs.ShowWarningAsync("Open ChatGPT from your system's application launcher, then go to Settings → Connections → Control this Mac or PC.",
+                "Pair a phone");
         }
         catch (OperationCanceledException)
         {
-            // Opening the desktop app is optional during pairing.
+            await Dialogs.ShowWarningAsync("Opening ChatGPT timed out. Open ChatGPT from your system's application launcher, then go to Settings → Connections → Control this Mac or PC.",
+                "Pair a phone");
         }
-
-        await Dialogs.ShowWarningAsync("Open ChatGPT from your system's application launcher, then go to Settings → Connections → Control this Mac or PC.",
-            "Pair a phone");
+        finally
+        {
+            if (button is not null)
+            {
+                button.Content = originalContent;
+                button.IsEnabled = true;
+            }
+        }
     }
 }

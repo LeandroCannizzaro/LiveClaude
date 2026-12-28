@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.3] - 2026-12-28
+
+### Added
+
+- Immediate per-row command feedback and progress indicators across Dashboard, Sessions, Terminal, Logs, Hosting, Environments, Settings, and app updates.
+- Real-time phased progress (lock wait, download bytes/percentage, checksum verification, extraction, and executable verification) for managed CLI installations, propagated over IPC to concurrent sessions.
+- `Stopping` instance state during graceful shutdown, contextual `Logs` button on Dashboard cards, `Draft (unsaved)` indicator in Sessions, and item-by-item batch progress (`N of M`) with cancellation in Environments.
+
+### Fixed
+
+- Supervisor run requests no longer block operations on other sessions while one session is stopping.
+- Connection loss and command errors always release row controls and recover authoritative state upon reconnection.
+
 ## [2.3.2] - 2026-12-13
 
 ### Fixed

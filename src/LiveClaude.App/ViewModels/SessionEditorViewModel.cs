@@ -42,8 +42,29 @@ public sealed class SessionEditorViewModel : ObservableObject
     private bool _antigravityContinuePrevious = true;
     private string _antigravityConversationId = "";
     private bool _isNew = true;
+    private bool _isDraft;
+    private bool _suppressDraftTracking;
 
-    public SessionEditorViewModel(Func<AppConfig>? appConfig = null) => _appConfig = appConfig;
+    public SessionEditorViewModel(Func<AppConfig>? appConfig = null)
+    {
+        _appConfig = appConfig;
+        PropertyChanged += (_, args) =>
+        {
+            if (_suppressDraftTracking)
+                return;
+
+            if (args.PropertyName is nameof(IsDraft) or nameof(IsNew) or nameof(CommandPreview))
+                return;
+
+            IsDraft = true;
+        };
+    }
+
+    public bool IsDraft
+    {
+        get => _isDraft;
+        private set => SetProperty(ref _isDraft, value);
+    }
 
     public static IReadOnlyList<SpawnMode> SpawnModes { get; } = Enum.GetValues<SpawnMode>();
 
@@ -432,8 +453,11 @@ public sealed class SessionEditorViewModel : ObservableObject
 
     public void LoadNew()
     {
-        Id = Guid.NewGuid().ToString("n");
-        IsNew = true;
+        _suppressDraftTracking = true;
+        try
+        {
+            Id = Guid.NewGuid().ToString("n");
+            IsNew = true;
         ProductId = ProductIds.Claude;
         Name = "";
         Directory = "";
@@ -470,6 +494,12 @@ public sealed class SessionEditorViewModel : ObservableObject
         _environment = new(StringComparer.OrdinalIgnoreCase);
         CodexExtraDirectories = "";
         OnPropertyChanged(nameof(CommandPreview));
+        }
+        finally
+        {
+            _suppressDraftTracking = false;
+        }
+        IsDraft = true;
     }
 
     public void DuplicateCodex(IEnumerable<int> usedPorts)
@@ -488,12 +518,16 @@ public sealed class SessionEditorViewModel : ObservableObject
         source.Codex.ContinuePrevious = false;
         LoadFrom(source);
         IsNew = true;
+        IsDraft = true;
     }
 
     public void LoadFrom(SessionConfig config)
     {
-        Id = config.Id;
-        IsNew = false;
+        _suppressDraftTracking = true;
+        try
+        {
+            Id = config.Id;
+            IsNew = false;
         ProductId = string.IsNullOrWhiteSpace(config.ProductId) ? ProductIds.Claude : config.ProductId;
         Name = config.Name;
         Directory = config.Directory;
@@ -530,6 +564,12 @@ public sealed class SessionEditorViewModel : ObservableObject
         _environment = new(config.Environment, StringComparer.OrdinalIgnoreCase);
         CodexExtraDirectories = string.Join(Environment.NewLine, config.Codex.ExtraDirectories);
         OnPropertyChanged(nameof(CommandPreview));
+        }
+        finally
+        {
+            _suppressDraftTracking = false;
+        }
+        IsDraft = false;
     }
 
     public SessionConfig ToConfig() => new()

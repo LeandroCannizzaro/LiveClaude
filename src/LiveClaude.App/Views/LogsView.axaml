@@ -1,4 +1,4 @@
-﻿<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="LiveClaude.App.Views.LogsView"
              Background="{DynamicResource SurfaceBrush}">
@@ -16,6 +16,7 @@
 
     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
       <ComboBox Name="InstancePicker" Width="260" ItemsSource="{Binding Instances}"
+                SelectedItem="{Binding SelectedInstance, Mode=TwoWay}"
                 SelectionChanged="OnInstancePicked">
         <ComboBox.ItemTemplate>
           <DataTemplate>
@@ -23,9 +24,11 @@
           </DataTemplate>
         </ComboBox.ItemTemplate>
       </ComboBox>
-      <Button Content="Refresh" Click="OnRefresh" Margin="10,0,8,0" />
+      <Button Name="RefreshButton" Content="Refresh" Click="OnRefresh" Margin="10,0,8,0" />
       <Button Content="Open logs folder" Command="{Binding OpenLogFolderCommand}" />
       <CheckBox Name="AutoRefresh" Content="Auto-refresh" IsChecked="True" Margin="10,0,0,0" VerticalAlignment="Center" />
+      <TextBlock Name="LogStatusText" Classes="mono" FontSize="11.5" Foreground="{DynamicResource MutedTextBrush}"
+                 VerticalAlignment="Center" Margin="14,0,0,0" />
     </StackPanel>
 
     <Border Grid.Row="2" Classes="terminal" Padding="10">

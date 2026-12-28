@@ -13,7 +13,17 @@
                    Text="General supervisor options, product CLIs, configuration folders, and appearance themes." />
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-        <Button Content="Save settings" Classes="primary" Command="{Binding SaveSettingsCommand}" Margin="0" />
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0"
+                    DataContext="{Binding SettingsOperation}"
+                    IsVisible="{Binding HasMessage}">
+          <TextBlock Text="{Binding Message}" Classes="mono" FontSize="11.5"
+                     Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <ProgressBar Width="100" Height="4" IsIndeterminate="True"
+                       Foreground="{DynamicResource AccentBrush}"
+                       IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
+        </StackPanel>
+        <Button Content="Save settings" Classes="primary" Command="{Binding SaveSettingsCommand}"
+                IsEnabled="{Binding !SettingsOperation.IsBusy}" Margin="0" />
       </StackPanel>
     </Grid>
 

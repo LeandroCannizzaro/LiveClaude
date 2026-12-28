@@ -1,4 +1,4 @@
-﻿<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="LiveClaude.App.Views.EnvironmentsView"
              Background="{DynamicResource SurfaceBrush}">
@@ -11,17 +11,18 @@
     </StackPanel>
 
     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
-      <Button Content="Refresh" Command="{Binding RefreshCommand}" />
-      <Button Content="Select duplicates" Classes="primary"
-              ToolTip.Tip="Keeps the live one â€” or the newest â€” for each directory and selects the rest."
+      <Button Content="Refresh" Command="{Binding RefreshCommand}" IsEnabled="{Binding !Busy}" />
+      <Button Content="Select duplicates" Classes="primary" IsEnabled="{Binding !Busy}"
+              ToolTip.Tip="Keeps the live one — or the newest — for each directory and selects the rest."
               Command="{Binding SelectDuplicatesCommand}" />
-      <Button Content="Select stale" Command="{Binding SelectStaleCommand}" />
-      <Button Content="Clear selection" Command="{Binding ClearSelectionCommand}" />
-      <Button Content="Delete selected" Command="{Binding DeleteSelectedCommand}"
+      <Button Content="Select stale" Command="{Binding SelectStaleCommand}" IsEnabled="{Binding !Busy}" />
+      <Button Content="Clear selection" Command="{Binding ClearSelectionCommand}" IsEnabled="{Binding !Busy}" />
+      <Button Content="Delete selected" Command="{Binding DeleteSelectedCommand}" IsEnabled="{Binding !Busy}"
               ToolTip.Tip="Stops a matching server first if one is still restarting, and forces the delete automatically if session records are still attached." />
+      <Button Content="Cancel" Command="{Binding CancelDeleteCommand}" IsVisible="{Binding IsDeleting}" />
       <Button Content="Open log" Command="{Binding OpenLogCommand}" />
       <CheckBox Content="Show non-bridge environments" IsChecked="{Binding ShowUnrelated}" Margin="12,0,0,0"
-                VerticalAlignment="Center" />
+                VerticalAlignment="Center" IsEnabled="{Binding !Busy}" />
     </StackPanel>
 
     <!-- What went wrong last time, in front of the user rather than only in the log file. -->
@@ -85,14 +86,22 @@
       </ItemsControl>
     </ScrollViewer>
 
-    <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,10,0,0">
-      <TextBlock Text="{Binding StatusMessage}" Classes="mono" VerticalAlignment="Center" />
-      <TextBlock Classes="mono" VerticalAlignment="Center" Margin="16,0,0,0">
-        <Run Text="stale:" />
-        <Run Text="{Binding StaleCount, Mode=OneWay}" />
-        <Run Text="   selected:" />
-        <Run Text="{Binding SelectedCount, Mode=OneWay}" />
-      </TextBlock>
+    <StackPanel Grid.Row="4" Margin="0,10,0,0">
+      <ProgressBar Height="4" Minimum="0" Maximum="100" Value="{Binding BatchProgress}"
+                   Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,6"
+                   IsVisible="{Binding IsDeleting}" />
+      <ProgressBar Height="3" IsIndeterminate="True"
+                   Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,6"
+                   IsVisible="{Binding Busy}" />
+      <StackPanel Orientation="Horizontal">
+        <TextBlock Text="{Binding StatusMessage}" Classes="mono" VerticalAlignment="Center" />
+        <TextBlock Classes="mono" VerticalAlignment="Center" Margin="16,0,0,0">
+          <Run Text="stale:" />
+          <Run Text="{Binding StaleCount, Mode=OneWay}" />
+          <Run Text="   selected:" />
+          <Run Text="{Binding SelectedCount, Mode=OneWay}" />
+        </TextBlock>
+      </StackPanel>
     </StackPanel>
   </Grid>
 </UserControl>

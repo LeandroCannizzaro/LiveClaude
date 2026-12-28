@@ -322,14 +322,15 @@
       <div class="eyebrow">Operations</div>
       <h2>6. Dashboard</h2>
       <p>
-        The <b>Dashboard</b> lists every configured session as a status card. Each card shows a color-coded state dot and label
-        (<code>Running</code>, <code>Starting</code>, <code>Backoff</code>, <code>Stopped</code>, <code>NeedsAttention</code>, <code>Failed</code>),
+        The <b>Dashboard</b> lists every configured session as a status card. Each card shows a color-coded state dot, label, and progress bar when an operation is active
+        (<code>Starting…</code>, <code>Running</code>, <code>Stopping…</code>, <code>Waiting to retry</code>, <code>Stopped</code>, <code>Sign-in required</code> / <code>Needs attention</code>, <code>Failed</code>),
         the working directory, product details/uptime/restart count, any warning message, and quick action buttons:
       </p>
       <ul>
-        <li><strong>Start / Stop / Restart:</strong> control the individual supervised process. Stopping sends Ctrl+C first and waits <code>GracefulStopSeconds</code> so the CLI can deregister cleanly.</li>
-        <li><strong>Sign in:</strong> appears automatically when a product reports <code>NeedsAttention</code> due to missing or expired credentials; launches the product's interactive login flow.</li>
-        <li><strong>Terminal:</strong> switches directly to the <b>Terminal</b> tab and attaches to that session's live PTY.</li>
+        <li><strong>Start / Stop / Restart:</strong> control the individual supervised process with immediate per-row feedback. Stopping enters <code>Stopping…</code>, sends Ctrl+C first, and waits <code>GracefulStopSeconds</code> so the CLI can deregister cleanly while other sessions remain operable.</li>
+        <li><strong>Sign in:</strong> appears automatically when a product reports <code>Sign-in required</code> due to missing or expired credentials; launches the product's interactive login flow.</li>
+        <li><strong>Logs:</strong> appears when a session fails, is waiting to retry, or needs attention, jumping straight to that session's log tail.</li>
+        <li><strong>Terminal:</strong> switches directly to the <b>Terminal</b> tab and attaches to that session's live PTY (or opens the local client when applicable).</li>
         <li><strong>Edit:</strong> opens the session in the <b>Sessions</b> tab for editing.</li>
         <li><strong>Session URL button:</strong> when the CLI emits a Remote Control URL, it appears as a clickable pill on the card to open in your browser.</li>
         <li><strong>Worktrees flyout:</strong> for Claude <code>worktree</code> sessions with active git worktrees, clicking the worktree summary pill lists each branch and worktree path.</li>

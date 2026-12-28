@@ -1,4 +1,5 @@
 using LiveClaude.Core.Model;
+using LiveClaude.Core.Products;
 using LiveClaude.Core.Supervision;
 
 namespace LiveClaude.Core.Ipc;
@@ -16,6 +17,7 @@ public interface ISupervisorApi : IAsyncDisposable
     event Action<SupervisorStatus>? StatusChanged;
     event Action<string, string>? TerminalOutput;
     event Action<bool>? ConnectionChanged;
+    event Action<CliInstallProgress>? CliInstallProgress;
 
     Task<SupervisorStatus> GetStatusAsync(CancellationToken ct = default);
     Task<AppConfig> GetConfigAsync(CancellationToken ct = default);
@@ -45,6 +47,7 @@ public sealed class LocalSupervisorApi : ISupervisorApi
         _supervisor = supervisor;
         _supervisor.StatusChanged += s => StatusChanged?.Invoke(s);
         _supervisor.TerminalOutput += (id, data) => TerminalOutput?.Invoke(id, data);
+        _supervisor.CliInstallProgress += p => CliInstallProgress?.Invoke(p);
     }
 
     public bool IsConnected => true;
@@ -54,6 +57,7 @@ public sealed class LocalSupervisorApi : ISupervisorApi
     public event Action<SupervisorStatus>? StatusChanged;
     public event Action<string, string>? TerminalOutput;
     public event Action<bool>? ConnectionChanged;
+    public event Action<CliInstallProgress>? CliInstallProgress;
 
     public Task<SupervisorStatus> GetStatusAsync(CancellationToken ct = default) =>
         Task.FromResult(_supervisor.GetStatus());

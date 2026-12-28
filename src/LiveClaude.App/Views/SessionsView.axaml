@@ -31,8 +31,14 @@
 
       <!-- Top command bar -->
       <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-        <TextBlock Grid.Column="0" Text="Session parameters" Classes="heading" VerticalAlignment="Center" />
-        <StackPanel Grid.Column="1" Orientation="Horizontal">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock Text="Session parameters" Classes="heading" VerticalAlignment="Center" />
+          <Border Classes="pill" Margin="10,0,0,0" VerticalAlignment="Center" IsVisible="{Binding IsDraft}">
+            <TextBlock Text="Draft (unsaved)" FontSize="11.5" Foreground="{DynamicResource WarningBrush}" />
+          </Border>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal"
+                    IsEnabled="{Binding !$parent[UserControl].DataContext.SessionOperation.IsBusy}">
           <Button Content="New session"
                   Command="{Binding $parent[UserControl].DataContext.NewSessionCommand}" />
           <Button Content="Save session" Classes="primary"
@@ -46,7 +52,20 @@
         </StackPanel>
       </Grid>
 
-      <TextBlock Grid.Row="1" Classes="subheading" Text="{Binding ProductHelpText}" TextWrapping="Wrap" Margin="0,0,0,10" />
+      <StackPanel Grid.Row="1" Margin="0,0,0,10">
+        <TextBlock Classes="subheading" Text="{Binding ProductHelpText}" TextWrapping="Wrap" Margin="0" />
+        <StackPanel Margin="0,6,0,0" DataContext="{Binding $parent[UserControl].DataContext.SessionOperation}"
+                    IsVisible="{Binding HasMessage}">
+          <TextBlock Text="{Binding Message}" Classes="mono" FontSize="12"
+                     Foreground="{DynamicResource AccentBrush}" />
+          <ProgressBar Height="3" Minimum="0" Maximum="100"
+                       Value="{Binding ProgressValue}"
+                       IsIndeterminate="{Binding IsIndeterminate}"
+                       Foreground="{DynamicResource AccentBrush}"
+                       IsVisible="{Binding IsBusy}"
+                       Margin="0,4,0,0" />
+        </StackPanel>
+      </StackPanel>
 
       <TabControl Grid.Row="2" SelectionChanged="OnSessionTabChanged">
 

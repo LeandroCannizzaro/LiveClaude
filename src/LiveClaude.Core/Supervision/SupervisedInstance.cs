@@ -20,6 +20,7 @@ public sealed class SupervisedInstance : IAsyncDisposable
     private readonly InstanceStateStore _stateStore;
     private readonly RollingLogWriter _log;
     private readonly object _gate = new();
+    private readonly SemaphoreSlim _commandLock = new(1, 1);
     private readonly Queue<string> _tail = new();
     private readonly StringBuilder _recentOutput = new();
 
@@ -47,6 +48,8 @@ public sealed class SupervisedInstance : IAsyncDisposable
     private string? _attentionReason;
     private OutputSignal _attentionSignal = OutputSignal.None;
     private string? _lastError;
+    private string? _statusDetail;
+    private double? _progressPercent;
     private int _restartCount;
     private string? _environmentId;
     private int _environmentLookupStarted;
@@ -83,6 +86,28 @@ public sealed class SupervisedInstance : IAsyncDisposable
 
     public bool IsRunning => _loop is { IsCompleted: false };
 
+    internal bool ShouldStartWithSupervisor
+    {
+        get { lock (_gate) return _config.Enabled && (_state.RequestedRunning ?? _config.AutoStart); }
+    }
+
+    internal void RememberRunRequest(bool? running)
+    {
+        lock (_gate)
+        {
+            if (_state.RequestedRunning == running)
+                return;
+            var previous = _state.RequestedRunning;
+            _state.RequestedRunning = running;
+            try { _stateStore.SaveRequired(_config.Id, _state); }
+            catch
+            {
+                _state.RequestedRunning = previous;
+                throw;
+            }
+        }
+    }
+
     /// <summary>Raised whenever the snapshot changes in a way the UI should see.</summary>
     public event Action<SupervisedInstance>? Changed;
 
@@ -113,6 +138,8 @@ public sealed class SupervisedInstance : IAsyncDisposable
                 AttentionReason = _attentionReason,
                 AttentionSignal = _attentionSignal,
                 LastError = _lastError,
+                StatusDetail = _statusDetail,
+                ProgressPercent = _progressPercent,
                 Worktrees = _worktrees
             };
         }
@@ -150,6 +177,8 @@ public sealed class SupervisedInstance : IAsyncDisposable
         lock (_gate)
         {
             var needsRestart = RequiresRestart(_config, config);
+            if (_config.AutoStart != config.AutoStart)
+                RememberRunRequest(null);
             _config = config;
             _product = ProductHost.Get(config.ProductId);
             _interpreter = _product.CreateOutputInterpreter();
@@ -158,6 +187,19 @@ public sealed class SupervisedInstance : IAsyncDisposable
             else if (_stateValue == InstanceState.Disabled)
                 _stateValue = InstanceState.Stopped;
             return needsRestart;
+        }
+    }
+
+    internal async Task RunCommandAsync(Func<Task> command)
+    {
+        await _commandLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await command().ConfigureAwait(false);
+        }
+        finally
+        {
+            _commandLock.Release();
         }
     }
 
@@ -171,14 +213,25 @@ public sealed class SupervisedInstance : IAsyncDisposable
             if (!_config.Enabled)
             {
                 _stateValue = InstanceState.Disabled;
+                _statusDetail = null;
+                _progressPercent = null;
                 Notify();
                 return Task.CompletedTask;
             }
+
+            _stateValue = InstanceState.Starting;
+            _nextRetryUtc = null;
+            _lastError = null;
+            _attentionSignal = OutputSignal.None;
+            _attentionReason = null;
+            _statusDetail = "Starting…";
+            _progressPercent = null;
 
             _loopCts = new CancellationTokenSource();
             _loop = Task.Run(() => RunLoopAsync(_loopCts.Token));
         }
 
+        Notify();
         return Task.CompletedTask;
     }
 
@@ -191,7 +244,16 @@ public sealed class SupervisedInstance : IAsyncDisposable
         {
             cts = _loopCts;
             loop = _loop;
+            if (loop is { IsCompleted: false })
+            {
+                _stateValue = InstanceState.Stopping;
+                _statusDetail = "Stopping gracefully…";
+                _progressPercent = null;
+            }
         }
+
+        if (loop is { IsCompleted: false })
+            Notify();
 
         // Cancelling makes the run loop stop the server with Ctrl+C (see ShutdownAsync) instead of
         // killing it, so the CLI deregisters its bridge environment on the way out.
@@ -221,6 +283,8 @@ public sealed class SupervisedInstance : IAsyncDisposable
             _nextRetryUtc = null;
             _attentionReason = null;
             _attentionSignal = OutputSignal.None;
+            _statusDetail = null;
+            _progressPercent = null;
         }
 
         Notify();
@@ -290,6 +354,8 @@ public sealed class SupervisedInstance : IAsyncDisposable
                         _stateValue = InstanceState.NeedsAttention;
                         _attentionSignal = ex.Signal;
                         _attentionReason = ex.Message;
+                        _statusDetail = null;
+                        _progressPercent = null;
                     }
 
                     Notify();
@@ -309,6 +375,8 @@ public sealed class SupervisedInstance : IAsyncDisposable
                 {
                     _lastError = ex.Message;
                     _stateValue = InstanceState.Backoff;
+                    _statusDetail = null;
+                    _progressPercent = null;
                 }
                 exitCode = -1;
             }
@@ -342,6 +410,8 @@ public sealed class SupervisedInstance : IAsyncDisposable
             {
                 _stateValue = InstanceState.Backoff;
                 _nextRetryUtc = DateTimeOffset.UtcNow + delay;
+                _statusDetail = null;
+                _progressPercent = null;
             }
 
             Notify();
@@ -360,6 +430,8 @@ public sealed class SupervisedInstance : IAsyncDisposable
         {
             _stateValue = Config.Enabled ? InstanceState.Stopped : InstanceState.Disabled;
             _nextRetryUtc = null;
+            _statusDetail = null;
+            _progressPercent = null;
         }
 
         Notify();
@@ -367,24 +439,42 @@ public sealed class SupervisedInstance : IAsyncDisposable
 
     private async Task EnsureCliAsync(IAgentProduct product, AppConfig appConfig, CancellationToken ct)
     {
-        var error = await ManagedCli.EnsureAvailableAsync(product, appConfig, message =>
-        {
-            _log.Write($"[supervisor] {message}");
-            lock (_gate)
+        var error = await ManagedCli.EnsureAvailableAsync(
+            product,
+            appConfig,
+            message => _log.Write($"[supervisor] {message}"),
+            progress =>
             {
-                _stateValue = InstanceState.Starting;
-                _lastError = null;
-                _attentionSignal = OutputSignal.None;
-                _attentionReason = null;
-            }
+                lock (_gate)
+                {
+                    if (_stateValue != InstanceState.Stopping)
+                        _stateValue = InstanceState.Starting;
+                    _lastError = null;
+                    _attentionSignal = OutputSignal.None;
+                    _attentionReason = null;
+                    _statusDetail = progress.Phase == CliInstallPhase.Available ? $"Starting {product.DisplayName}…" : progress.Message;
+                    _progressPercent = progress.Phase == CliInstallPhase.Downloading ? progress.ProgressPercent : null;
+                }
 
-            Notify();
-        }, ct).ConfigureAwait(false);
+                Notify();
+            },
+            ct).ConfigureAwait(false);
+
         if (error is not null)
         {
             _log.Write($"[supervisor] {error}");
             throw new ProductStartException(error);
         }
+
+        lock (_gate)
+        {
+            if (_stateValue == InstanceState.Starting)
+            {
+                _statusDetail = $"Starting {product.DisplayName}…";
+                _progressPercent = null;
+            }
+        }
+        Notify();
     }
 
     private async Task<int> RunOnceAsync(CancellationToken ct)
@@ -522,7 +612,11 @@ public sealed class SupervisedInstance : IAsyncDisposable
             return;
 
         lock (_gate)
+        {
             _stateValue = InstanceState.Running;
+            _statusDetail = null;
+            _progressPercent = null;
+        }
         Notify();
     }
 
@@ -768,6 +862,8 @@ public sealed class SupervisedInstance : IAsyncDisposable
                         _stateValue = InstanceState.Running;
                         _attentionReason = null;
                         _attentionSignal = OutputSignal.None;
+                        _statusDetail = null;
+                        _progressPercent = null;
                         stateChanged = true;
                     }
                 }
@@ -783,6 +879,8 @@ public sealed class SupervisedInstance : IAsyncDisposable
                     _stateValue = InstanceState.NeedsAttention;
                     _attentionSignal = signal;
                     _attentionReason = _interpreter.Describe(signal);
+                    _statusDetail = null;
+                    _progressPercent = null;
                     stateChanged = true;
                 }
 
@@ -818,6 +916,8 @@ public sealed class SupervisedInstance : IAsyncDisposable
             _stateValue = InstanceState.Failed;
             _lastError = reason;
             _nextRetryUtc = null;
+            _statusDetail = null;
+            _progressPercent = null;
         }
 
         _log.Write($"[supervisor] failed: {reason}");

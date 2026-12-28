@@ -49,7 +49,7 @@ public partial class SessionsView : UserControl
     /// </summary>
     private async void OnTrustDirectory(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not ShellViewModel shell)
+        if (DataContext is not ShellViewModel shell || shell.SessionOperation.IsBusy)
             return;
 
         var session = shell.Editor.ToConfig();
@@ -57,22 +57,38 @@ public partial class SessionsView : UserControl
             return;
 
         var product = ProductHost.TryGet(session.ProductId);
-        if (product is null || await ResolveCliAsync(product, shell.Config) is not { } executable)
+        if (product is null)
             return;
 
-        // Project trust is stored in the user's Codex home. Use the same override as the server.
-        var environment = session.ProductId == ProductIds.Codex &&
-                          session.Environment.TryGetValue("CODEX_HOME", out var codexHome)
-            ? new Dictionary<string, string> { ["CODEX_HOME"] = codexHome }
-            : new Dictionary<string, string>();
-        IReadOnlyList<string> arguments = product.Id == ProductIds.Codex ? ["--cd", session.Directory] : [];
-        var launch = ManagedCli.PrepareLaunch(product.Id, new LaunchPlan(executable, arguments, session.Directory, environment));
-        OpenTerminal(launch);
+        var gen = shell.SessionOperation.Begin("trust", session.Id, $"Preparing Trust terminal for {product.DisplayName}…", OperationStatus.Running);
+        try
+        {
+            if (await ResolveCliAsync(product, shell.Config, shell.SessionOperation, gen) is not { } executable)
+            {
+                shell.SessionOperation.Clear();
+                return;
+            }
+
+            shell.SessionOperation.Advance(gen, OperationStatus.Running, $"Opening embedded terminal for {product.DisplayName}…");
+            // Project trust is stored in the user's Codex home. Use the same override as the server.
+            var environment = session.ProductId == ProductIds.Codex &&
+                              session.Environment.TryGetValue("CODEX_HOME", out var codexHome)
+                ? new Dictionary<string, string> { ["CODEX_HOME"] = codexHome }
+                : new Dictionary<string, string>();
+            IReadOnlyList<string> arguments = product.Id == ProductIds.Codex ? ["--cd", session.Directory] : [];
+            var launch = ManagedCli.PrepareLaunch(product.Id, new LaunchPlan(executable, arguments, session.Directory, environment));
+            OpenTerminal(launch);
+            shell.SessionOperation.Complete(gen, $"Terminal opened for {product.DisplayName}.");
+        }
+        catch (Exception ex)
+        {
+            shell.SessionOperation.Fail(gen, ex.Message);
+        }
     }
 
     private async void OnOpenLocalCodex(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not ShellViewModel shell || Editor is not { IsCodexProduct: true } editor)
+        if (DataContext is not ShellViewModel shell || Editor is not { IsCodexProduct: true } editor || shell.SessionOperation.IsBusy)
             return;
 
         var session = editor.ToConfig();
@@ -88,33 +104,67 @@ public partial class SessionsView : UserControl
             return;
         }
 
-        if (await ResolveCliAsync(product, shell.Config) is not null)
-            OpenTerminal(ManagedCli.PrepareLaunch(product.Id, interactive.BuildInteractiveLaunch(session, shell.Config)));
+        var gen = shell.SessionOperation.Begin("openLocalCodex", session.Id, "Preparing local Codex…", OperationStatus.Running);
+        try
+        {
+            if (await ResolveCliAsync(product, shell.Config, shell.SessionOperation, gen) is not null)
+            {
+                shell.SessionOperation.Advance(gen, OperationStatus.Running, "Opening local Codex terminal…");
+                OpenTerminal(ManagedCli.PrepareLaunch(product.Id, interactive.BuildInteractiveLaunch(session, shell.Config)));
+                shell.SessionOperation.Complete(gen, "Local Codex terminal opened.");
+            }
+            else
+            {
+                shell.SessionOperation.Clear();
+            }
+        }
+        catch (Exception ex)
+        {
+            shell.SessionOperation.Fail(gen, ex.Message);
+        }
     }
 
     /// <summary>Runs the configured launch once, interactively (trust / login / confirmation).</summary>
     private async void OnRunOnce(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not ShellViewModel shell || Editor is null ||
+        if (DataContext is not ShellViewModel shell || Editor is null || shell.SessionOperation.IsBusy ||
             !await ValidateDirectoryAsync(Editor.Directory))
             return;
 
         var session = Editor.ToConfig();
         var product = ProductHost.Get(session.ProductId);
-        if (await ResolveCliAsync(product, shell.Config) is null)
-            return;
+        var gen = shell.SessionOperation.Begin("runOnce", session.Id, $"Preparing {product.DisplayName}…", OperationStatus.Running);
+        try
+        {
+            if (await ResolveCliAsync(product, shell.Config, shell.SessionOperation, gen) is null)
+            {
+                shell.SessionOperation.Clear();
+                return;
+            }
 
-        var plan = product.BuildLaunch(session, shell.Config, new LaunchContext());
-        OpenTerminal(ManagedCli.PrepareLaunch(product.Id, plan));
+            shell.SessionOperation.Advance(gen, OperationStatus.Running, $"Opening {product.DisplayName} in terminal…");
+            var plan = product.BuildLaunch(session, shell.Config, new LaunchContext());
+            OpenTerminal(ManagedCli.PrepareLaunch(product.Id, plan));
+            shell.SessionOperation.Complete(gen, $"{product.DisplayName} opened in terminal.");
+        }
+        catch (Exception ex)
+        {
+            shell.SessionOperation.Fail(gen, ex.Message);
+        }
     }
 
     private static void OpenTerminal(LaunchPlan plan) =>
         MainWindow.Current?.OpenInteractiveTerminal(plan.WorkingDirectory, plan.Arguments.ToArray(),
             plan.ExecutablePath, plan.Environment);
 
-    private static async Task<string?> ResolveCliAsync(IAgentProduct product, Core.Model.AppConfig config)
+    private static async Task<string?> ResolveCliAsync(IAgentProduct product, Core.Model.AppConfig config, OperationState operation, long gen)
     {
-        var error = await ManagedCli.EnsureAvailableAsync(product, config);
+        var error = await ManagedCli.EnsureAvailableAsync(
+            product,
+            config,
+            report: null,
+            onProgress: progress => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                operation.Advance(gen, OperationStatus.Running, progress.Message, progress.ProgressPercent)));
         if (error is not null)
         {
             await Dialogs.ShowWarningAsync(error);
