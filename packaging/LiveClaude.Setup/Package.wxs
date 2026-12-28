@@ -51,10 +51,12 @@
         <File Id="InstallCounterScript" Source="$(InstallCounterSource)" />
       </Component>
 
-      <!-- If the app registered the Windows service, stop it before its files are replaced or removed, and remove it on uninstall. -->
+      <!-- If the app registered the Windows service, stop it before its files are replaced or removed.
+           Never use Remove="uninstall" here: during a MajorUpgrade, the old MSI's RemoveExistingProducts
+           runs with REMOVE=ALL and would delete the service registration. Genuine uninstall is handled below. -->
       <Component Id="ServiceControl">
         <RegistryValue Root="HKLM" Key="Software\LiveClaude" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
-        <ServiceControl Id="StopService" Name="LiveClaude" Stop="both" Remove="uninstall" Wait="yes" />
+        <ServiceControl Id="StopService" Name="LiveClaude" Stop="both" Wait="yes" />
       </Component>
     </DirectoryRef>
 
@@ -67,12 +69,14 @@
 
     <!-- After an upgrade, bring the service back if there is one (harmless on first install). -->
     <CustomAction Id="StartServiceIfPresent" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]sc.exe&quot; start LiveClaude" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="DeleteServiceOnUninstall" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]sc.exe&quot; delete LiveClaude" Execute="deferred" Impersonate="no" Return="ignore" />
     <CustomAction Id="SetInstallCounterCommand" Property="WixQuietExecCmdLine"
                   Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[#InstallCounterScript]&quot;" />
     <CustomAction Id="CountCompletedInstallation" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
                   Execute="immediate" Return="ignore" />
     <InstallExecuteSequence>
       <Custom Action="StartServiceIfPresent" Before="InstallFinalize" Condition="NOT REMOVE" />
+      <Custom Action="DeleteServiceOnUninstall" Before="InstallFinalize" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="SetInstallCounterCommand" After="InstallFinalize"
               Condition="NOT Installed AND NOT REMOVE AND NOT UPGRADINGPRODUCTCODE AND INSTALLCOUNTER = &quot;1&quot;" />
       <Custom Action="CountCompletedInstallation" After="SetInstallCounterCommand"

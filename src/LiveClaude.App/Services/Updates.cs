@@ -372,8 +372,35 @@ public static class UpdateInstaller
                 Start-Transcript -Path $Log -Append | Out-Null
                 try {
                   while (Get-Process -Id $PidToWait -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }
+
+                  $svc = Get-CimInstance Win32_Service -Filter "Name='LiveClaude'" -ErrorAction SilentlyContinue
+                  $serviceWasRunning = $svc -and $svc.State -eq 'Running'
+                  $serviceStartName = if ($svc) { $svc.StartName } else { $null }
+                  $servicePathName = if ($svc) { $svc.PathName } else { $null }
+
+                  $task = Get-ScheduledTask -TaskName 'LiveClaude Supervisor' -ErrorAction SilentlyContinue
+                  $taskWasRunning = $task -and $task.State -eq 'Running'
+                  if ($taskWasRunning) {
+                    Stop-ScheduledTask -TaskName 'LiveClaude Supervisor' -ErrorAction SilentlyContinue
+                    Start-Sleep -Milliseconds 500
+                  }
+
                   $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$Pkg`"", '/passive', '/norestart') -Wait -PassThru -Verb RunAs
                   if ($p.ExitCode -eq 0 -or $p.ExitCode -eq 3010) {
+                    # If an older MSI's MajorUpgrade deleted the service, recreate it when possible (LocalSystem).
+                    if ($svc -and -not (Get-Service -Name 'LiveClaude' -ErrorAction SilentlyContinue)) {
+                      if ($serviceStartName -eq 'LocalSystem' -and $servicePathName) {
+                        & sc.exe create LiveClaude binPath= "$servicePathName" start= auto DisplayName= "LiveClaude Supervisor" | Out-Null
+                        & sc.exe failure LiveClaude reset= 86400 actions= restart/5000/restart/10000/restart/30000 | Out-Null
+                      }
+                    }
+
+                    if ($serviceWasRunning -and (Get-Service -Name 'LiveClaude' -ErrorAction SilentlyContinue)) {
+                      Start-Service -Name 'LiveClaude' -ErrorAction SilentlyContinue
+                    }
+                    if ($taskWasRunning) {
+                      Start-ScheduledTask -TaskName 'LiveClaude Supervisor' -ErrorAction SilentlyContinue
+                    }
                     Start-Process $Exe
                   }
                 } finally {
@@ -385,11 +412,40 @@ public static class UpdateInstaller
                 Start-Transcript -Path $Log -Append | Out-Null
                 try {
                   while (Get-Process -Id $PidToWait -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }
+
+                  $svc = Get-Service -Name 'LiveClaude' -ErrorAction SilentlyContinue
+                  $serviceWasRunning = $svc -and $svc.Status -eq 'Running'
+                  if ($serviceWasRunning) {
+                    Stop-Service -Name 'LiveClaude' -Force -ErrorAction SilentlyContinue
+                  }
+
+                  $task = Get-ScheduledTask -TaskName 'LiveClaude Supervisor' -ErrorAction SilentlyContinue
+                  $taskWasRunning = $task -and $task.State -eq 'Running'
+                  if ($taskWasRunning) {
+                    Stop-ScheduledTask -TaskName 'LiveClaude Supervisor' -ErrorAction SilentlyContinue
+                  }
+
+                  # Wait briefly for any supervisor process running out of $Target to exit so files are unlocked.
+                  $deadline = (Get-Date).AddSeconds(10)
+                  while ((Get-Date) -lt $deadline) {
+                    $running = Get-Process -Name 'LiveClaude.Service' -ErrorAction SilentlyContinue |
+                      Where-Object { $_.Path -and $_.Path.StartsWith($Target, [StringComparison]::OrdinalIgnoreCase) }
+                    if (-not $running) { break }
+                    Start-Sleep -Milliseconds 300
+                  }
+
                   $stage = Join-Path ([IO.Path]::GetDirectoryName($Pkg)) 'stage'
                   if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
                   Expand-Archive -Path $Pkg -DestinationPath $stage -Force
                   $payload = if (Test-Path (Join-Path $stage 'app\LiveClaude.exe')) { Join-Path $stage 'app' } else { $stage }
                   Copy-Item (Join-Path $payload '*') -Destination $Target -Recurse -Force
+
+                  if ($serviceWasRunning) {
+                    Start-Service -Name 'LiveClaude' -ErrorAction SilentlyContinue
+                  }
+                  if ($taskWasRunning) {
+                    Start-ScheduledTask -TaskName 'LiveClaude Supervisor' -ErrorAction SilentlyContinue
+                  }
                   Start-Process $Exe
                 } finally {
                   Stop-Transcript | Out-Null
@@ -462,6 +518,17 @@ public static class UpdateInstaller
               sleep 0.3
             done
 
+            USER_WAS_ACTIVE=0
+            if command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet liveclaude.service 2>/dev/null; then
+              USER_WAS_ACTIVE=1
+              systemctl --user stop liveclaude.service || true
+            fi
+
+            SYS_WAS_ACTIVE=0
+            if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet liveclaude.service 2>/dev/null; then
+              SYS_WAS_ACTIVE=1
+            fi
+
             STAGE=$(mktemp -d)
             cleanup() { rm -rf "$STAGE"; }
             trap cleanup EXIT
@@ -479,15 +546,33 @@ public static class UpdateInstaller
             fi
 
             if [ -w "$TARGET" ]; then
+              if [ "$SYS_WAS_ACTIVE" -eq 1 ]; then
+                if command -v pkexec >/dev/null 2>&1; then
+                  pkexec systemctl stop liveclaude.service || true
+                elif command -v sudo >/dev/null 2>&1; then
+                  sudo -n systemctl stop liveclaude.service || true
+                fi
+              fi
               cp -af "$SRC"/. "$TARGET"/
               chmod +x "$TARGET/LiveClaude" 2>/dev/null || true
+              if [ "$SYS_WAS_ACTIVE" -eq 1 ]; then
+                if command -v pkexec >/dev/null 2>&1; then
+                  pkexec systemctl start liveclaude.service || true
+                elif command -v sudo >/dev/null 2>&1; then
+                  sudo -n systemctl start liveclaude.service || true
+                fi
+              fi
             elif command -v pkexec >/dev/null 2>&1; then
-              pkexec sh -c 'cp -af "$1"/. "$2"/ && chmod +x "$2/LiveClaude"' _ "$SRC" "$TARGET"
+              pkexec sh -c 'if [ "$3" = "1" ]; then systemctl stop liveclaude.service || true; fi; cp -af "$1"/. "$2"/ && chmod +x "$2/LiveClaude"; if [ "$3" = "1" ]; then systemctl start liveclaude.service || true; fi' _ "$SRC" "$TARGET" "$SYS_WAS_ACTIVE"
             elif command -v sudo >/dev/null 2>&1; then
-              sudo -n sh -c 'cp -af "$1"/. "$2"/ && chmod +x "$2/LiveClaude"' _ "$SRC" "$TARGET"
+              sudo -n sh -c 'if [ "$3" = "1" ]; then systemctl stop liveclaude.service || true; fi; cp -af "$1"/. "$2"/ && chmod +x "$2/LiveClaude"; if [ "$3" = "1" ]; then systemctl start liveclaude.service || true; fi' _ "$SRC" "$TARGET" "$SYS_WAS_ACTIVE"
             else
               echo "Target directory $TARGET is not writable and neither pkexec nor sudo is available."
               exit 1
+            fi
+
+            if [ "$USER_WAS_ACTIVE" -eq 1 ]; then
+              systemctl --user start liveclaude.service || true
             fi
 
             rm -f "$PKG"
@@ -538,6 +623,16 @@ public static class UpdateInstaller
               sleep 0.3
             done
 
+            UID_NUM=$(id -u)
+            AGENT_WAS_ACTIVE=0
+            if launchctl print "gui/$UID_NUM/com.leandrocannizzaro.liveclaude" 2>/dev/null | grep -q "state = running"; then
+              AGENT_WAS_ACTIVE=1
+            fi
+            DAEMON_WAS_ACTIVE=0
+            if launchctl print "system/com.leandrocannizzaro.liveclaude" 2>/dev/null | grep -q "state = running"; then
+              DAEMON_WAS_ACTIVE=1
+            fi
+
             MOUNT_POINT=$(mktemp -d)
             cleanup() {
               hdiutil detach "$MOUNT_POINT" -quiet >/dev/null 2>&1 || hdiutil detach "$MOUNT_POINT" -force -quiet >/dev/null 2>&1 || true
@@ -559,6 +654,13 @@ public static class UpdateInstaller
               xattr -dr com.apple.quarantine "$TARGET_APP" >/dev/null 2>&1 || true
             else
               osascript -e "do shell script \"rm -rf '$TARGET_APP' && ditto '$SRC_APP' '$TARGET_APP' && xattr -dr com.apple.quarantine '$TARGET_APP'\" with administrator privileges"
+            fi
+
+            if [ "$AGENT_WAS_ACTIVE" -eq 1 ]; then
+              launchctl kickstart -k "gui/$UID_NUM/com.leandrocannizzaro.liveclaude" >/dev/null 2>&1 || true
+            fi
+            if [ "$DAEMON_WAS_ACTIVE" -eq 1 ]; then
+              osascript -e "do shell script \"launchctl kickstart -k system/com.leandrocannizzaro.liveclaude\" with administrator privileges" >/dev/null 2>&1 || true
             fi
 
             rm -f "$PKG"
