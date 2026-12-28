@@ -327,7 +327,7 @@
         the working directory, product details/uptime/restart count, any warning message, and quick action buttons:
       </p>
       <ul>
-        <li><strong>Start / Stop / Restart:</strong> control the individual supervised process with immediate per-row feedback. Stopping enters <code>Stopping…</code>, sends Ctrl+C first, and waits <code>GracefulStopSeconds</code> so the CLI can deregister cleanly while other sessions remain operable.</li>
+        <li><strong>Start / Stop / Restart:</strong> control the individual supervised process with immediate per-row feedback; only the targeted row's buttons lock during the transition so other sessions remain operable. Stopping enters <code>Stopping…</code>, sends Ctrl+C first, and waits <code>GracefulStopSeconds</code> so the CLI can deregister cleanly.</li>
         <li><strong>Sign in:</strong> appears automatically when a product reports <code>Sign-in required</code> due to missing or expired credentials; launches the product's interactive login flow.</li>
         <li><strong>Logs:</strong> appears when a session fails, is waiting to retry, or needs attention, jumping straight to that session's log tail.</li>
         <li><strong>Terminal:</strong> switches directly to the <b>Terminal</b> tab and attaches to that session's live PTY (or opens the local client when applicable).</li>

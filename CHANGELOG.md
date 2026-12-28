@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.4] - 2026-12-28
+
+### Fixed
+
+- Allow Start, Stop, Restart, and Sign in on other Dashboard rows while one server is transitioning (`RelayCommand` no longer locks all rows globally).
+
 ## [2.3.3] - 2026-12-28
 
 ### Added
