@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.5] - 2026-12-28
+
+### Fixed
+
+- Preserve the `LiveClaude` Windows Service during MSI upgrades instead of deleting it via `ServiceControl Remove="uninstall"`.
+- Automatically detect, stop before file replacement, and restart any active supervisor host (Windows Service, Scheduled Task, Linux systemd user/system unit, macOS LaunchAgent/LaunchDaemon) after an in-app update.
+
 ## [2.3.4] - 2026-12-28
 
 ### Fixed

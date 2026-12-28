@@ -47,6 +47,15 @@
     <h1>Release Notes</h1>
     <p class="meta">Published releases of LiveClaude.</p>
 
+    <section id="v2.3.5" class="card">
+      <h2>v2.3.5</h2>
+      <div class="meta">Preserve and restart active supervisor hosts across updates</div>
+      <ul>
+        <li><strong>MSI upgrades:</strong> the <code>LiveClaude</code> Windows Service is no longer removed during an upgrade (only on genuine uninstall).</li>
+        <li><strong>In-app updater:</strong> active supervisor hosts (Windows Service, Scheduled Task, Linux systemd user/system units, macOS LaunchAgent/LaunchDaemon) are preserved and automatically restarted after the update finishes.</li>
+      </ul>
+    </section>
+
     <section id="v2.3.4" class="card">
       <h2>v2.3.4</h2>
       <div class="meta">Per-row command independence in Dashboard</div>
