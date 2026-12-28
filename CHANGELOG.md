@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.6] - 2026-12-28
+
+### Added
+
+- `LiveClaude.Cli` (`liveclaude`): full CLI commands, interactive TUI, and native packaging support across Windows, Linux, and macOS.
+
+### Fixed
+
+- Recognize `space to show QR code` and `w to toggle spawn mode` in `ClaudeOutputInterpreter` so `claude remote-control --spawn worktree` instances transition from `Starting` to `Running` once ready.
+
 ## [2.3.5] - 2026-12-28
 
 ### Fixed
