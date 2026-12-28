@@ -219,7 +219,7 @@ public sealed class OperationFeedbackTests
 
     private sealed class TestLoopbackIpcEndpointFactory : IIpcEndpointFactory
     {
-        private readonly string _pipeName = "liveclaude-test-" + Guid.NewGuid().ToString("N");
+        private readonly string _pipeName = "lc-" + Guid.NewGuid().ToString("N")[..8];
 
         public string EndpointDescription => _pipeName;
 
