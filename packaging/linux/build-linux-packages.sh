@@ -167,6 +167,7 @@ cp -r $RPM/BUILDROOT-tree/. %{buildroot}/
 /opt/liveclaude
 /usr/bin/liveclaude
 /usr/bin/liveclaude-supervisor
+/usr/bin/liveclaude-cli
 /usr/share/applications/liveclaude.desktop
 /usr/share/icons/hicolor/256x256/apps/liveclaude.png
 
