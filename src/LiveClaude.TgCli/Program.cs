@@ -1,7 +1,9 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using LiveClaude.Abstractions;
 using LiveClaude.Cli.Cli;
 using LiveClaude.Cli.Cli.Commands;
+using LiveClaude.Core.Config;
 using LiveClaude.TgCli.Tui;
 
 namespace LiveClaude.TgCli;
@@ -10,6 +12,7 @@ public static class Program
 {
     public static async Task<int> Main(string[] rawArgs)
     {
+        EnableWindowsVirtualTerminal();
         Console.OutputEncoding = Encoding.UTF8;
         Console.InputEncoding = Encoding.UTF8;
 
@@ -72,13 +75,52 @@ public static class Program
         }
         catch (Exception ex)
         {
+            WriteCrashLog(ex);
             if (args.Json)
-                CliOutput.WriteJson(new { error = ex.Message });
+                CliOutput.WriteJson(new { error = ex.ToString() });
             else
-                CliOutput.Error(ex.Message);
+                CliOutput.Error(ex.ToString());
             return 1;
         }
     }
+
+    private static void WriteCrashLog(Exception ex)
+    {
+        try
+        {
+            var dir = Directory.Exists(ConfigStore.LogDirectory) ? ConfigStore.LogDirectory : Path.GetTempPath();
+            var path = Path.Combine(dir, "tgcli.log");
+            File.AppendAllText(path, $"[{DateTimeOffset.Now:O}] {ex}{Environment.NewLine}");
+        }
+        catch { /* best effort */ }
+    }
+
+    private static void EnableWindowsVirtualTerminal()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+        EnableVt(-11);
+        EnableVt(-12);
+    }
+
+    private static void EnableVt(int stdHandleId)
+    {
+        const uint enableVirtualTerminalProcessing = 0x0004;
+        var handle = GetStdHandle(stdHandleId);
+        if (handle == IntPtr.Zero || handle == new IntPtr(-1))
+            return;
+        if (GetConsoleMode(handle, out var mode))
+            SetConsoleMode(handle, mode | enableVirtualTerminalProcessing);
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr GetStdHandle(int nStdHandle);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetConsoleMode(IntPtr hConsoleHandle, out uint lpMode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetConsoleMode(IntPtr hConsoleHandle, uint dwMode);
 
     private static int UnknownCommand(string command)
     {

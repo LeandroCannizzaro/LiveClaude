@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.10] - 2026-12-28
+
+### Fixed
+
+- Enable Windows Virtual Terminal Processing and log full startup exceptions (`tgcli.log` + `stderr`) in `LiveClaude.TgCli`.
+
 ## [2.3.9] - 2026-12-28
 
 ### Added
