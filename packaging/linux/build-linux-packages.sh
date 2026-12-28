@@ -46,7 +46,12 @@ dotnet publish "$ROOT/src/LiveClaude.Cli/LiveClaude.Cli.csproj" \
   -p:Version="$VERSION" \
   -o "$PUBLISH"
 
-chmod +x "$PUBLISH/LiveClaude" "$PUBLISH/LiveClaude.Service" "$PUBLISH/LiveClaude.Cli"
+dotnet publish "$ROOT/src/LiveClaude.TgCli/LiveClaude.TgCli.csproj" \
+  -c Release -r "$RID" --self-contained true \
+  -p:Version="$VERSION" \
+  -o "$PUBLISH"
+
+chmod +x "$PUBLISH/LiveClaude" "$PUBLISH/LiveClaude.Service" "$PUBLISH/LiveClaude.Cli" "$PUBLISH/LiveClaude.TgCli"
 
 echo "==> tar.gz"
 tar -czf "$OUTPUT/LiveClaude-$VERSION-$RID.tar.gz" -C "$PUBLISH" .
@@ -63,6 +68,7 @@ build_tree() {
   ln -sf /opt/liveclaude/LiveClaude "$tree/usr/bin/liveclaude"
   ln -sf /opt/liveclaude/LiveClaude.Service "$tree/usr/bin/liveclaude-supervisor"
   ln -sf /opt/liveclaude/LiveClaude.Cli "$tree/usr/bin/liveclaude-cli"
+  ln -sf /opt/liveclaude/LiveClaude.TgCli "$tree/usr/bin/liveclaude-tgcli"
 
   cp "$ROOT/src/LiveClaude.App/Assets/liveclaude.png" \
      "$tree/usr/share/icons/hicolor/256x256/apps/liveclaude.png"
@@ -168,6 +174,7 @@ cp -r $RPM/BUILDROOT-tree/. %{buildroot}/
 /usr/bin/liveclaude
 /usr/bin/liveclaude-supervisor
 /usr/bin/liveclaude-cli
+/usr/bin/liveclaude-tgcli
 /usr/share/applications/liveclaude.desktop
 /usr/share/icons/hicolor/256x256/apps/liveclaude.png
 

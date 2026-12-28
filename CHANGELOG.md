@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.9] - 2026-12-28
+
+### Added
+
+- Include `LiveClaude.TgCli` (`liveclaude-tgcli` on Linux) in Windows, Linux, and macOS installer packages.
+
 ## [2.3.8] - 2026-12-28
 
 ### Added

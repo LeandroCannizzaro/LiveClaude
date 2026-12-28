@@ -31,6 +31,9 @@ if ($LASTEXITCODE) { throw 'LiveClaude.Service publish failed' }
 dotnet publish (Join-Path $root 'src\LiveClaude.Cli\LiveClaude.Cli.csproj') @common -o $app
 if ($LASTEXITCODE) { throw 'LiveClaude.Cli publish failed' }
 
+dotnet publish (Join-Path $root 'src\LiveClaude.TgCli\LiveClaude.TgCli.csproj') @common -o $app
+if ($LASTEXITCODE) { throw 'LiveClaude.TgCli publish failed' }
+
 Get-ChildItem $app -Recurse -Filter *.pdb | Remove-Item -Force
 
 $size = (Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
