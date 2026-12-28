@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.8] - 2026-12-28
+
+### Added
+
+- `LiveClaude.TgCli`: new cross-platform CLI/TUI executable powered by `Terminal.Gui` 2.6.0.
+
+### Changed
+
+- `LiveClaude.Cli`: event-driven TUI wakeup loop with `dirty` frame tracking, synchronized output (`\x1b[?2026h`/`l`), non-blocking background status polling, and view caching for `SessionsView`, `SettingsView`, and incremental tail reading in `LogsView`.
+
 ## [2.3.7] - 2026-12-28
 
 ### Fixed

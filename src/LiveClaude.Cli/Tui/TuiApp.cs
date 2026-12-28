@@ -24,19 +24,22 @@ public sealed class TuiContext
     private readonly Func<Task> _refreshAsync;
     private readonly Action<int, string?> _switchTab;
     private readonly Func<LaunchPlan, Task> _runExternalAsync;
+    private readonly Action? _invalidate;
 
     public TuiContext(
         ISupervisorApi api,
         bool isRemote,
         Func<Task> refreshAsync,
         Action<int, string?> switchTab,
-        Func<LaunchPlan, Task> runExternalAsync)
+        Func<LaunchPlan, Task> runExternalAsync,
+        Action? invalidate = null)
     {
         Api = api;
         IsRemote = isRemote;
         _refreshAsync = refreshAsync;
         _switchTab = switchTab;
         _runExternalAsync = runExternalAsync;
+        _invalidate = invalidate;
     }
 
     public ISupervisorApi Api { get; }
@@ -56,9 +59,11 @@ public sealed class TuiContext
         ToastMessage = message;
         ToastIsError = isError;
         ToastUntil = DateTimeOffset.UtcNow.AddSeconds(seconds);
+        _invalidate?.Invoke();
     }
 
-    public void ShowModal(ITuiModal modal) => ActiveModal = modal;
+    public void Invalidate() => _invalidate?.Invoke();
+    public void ShowModal(ITuiModal modal) { ActiveModal = modal; _invalidate?.Invoke(); }
     public Task RefreshAsync() => _refreshAsync();
     public void SwitchTab(int index, string? instanceId = null) => _switchTab(index, instanceId);
     public Task RunExternalInteractiveAsync(LaunchPlan plan) => _runExternalAsync(plan);
@@ -93,6 +98,18 @@ public static class TuiApp
         var running = true;
         AnsiBuffer? buffer = null;
         TuiContext? ctx = null;
+        using var wakeup = new SemaphoreSlim(0, 1);
+        var dirty = 1;
+
+        void WakeUp()
+        {
+            Volatile.Write(ref dirty, 1);
+            if (wakeup.CurrentCount == 0)
+            {
+                try { wakeup.Release(); }
+                catch (SemaphoreFullException) { }
+            }
+        }
 
         async Task RefreshAsync()
         {
@@ -104,6 +121,7 @@ public static class TuiApp
                 ctx.Theme = TuiTheme.FromPreset(ctx.Config.Theme.PresetName);
                 if (ctx.SelectedInstanceId is null && ctx.Status.Instances.Count > 0)
                     ctx.SelectedInstanceId = ctx.Status.Instances[0].Id;
+                WakeUp();
             }
             catch (Exception ex)
             {
@@ -147,17 +165,24 @@ public static class TuiApp
             }
         }
 
-        ctx = new TuiContext(conn.Api, conn.IsRemote, RefreshAsync, SwitchTab, RunExternalInteractiveAsync);
+        ctx = new TuiContext(conn.Api, conn.IsRemote, RefreshAsync, SwitchTab, RunExternalInteractiveAsync, WakeUp);
         await RefreshAsync();
 
         conn.Api.StatusChanged += status =>
         {
             ctx.Status = status;
+            WakeUp();
         };
-        conn.Api.TerminalOutput += (id, data) => terminalView.OnTerminalOutput(id, data);
+        conn.Api.TerminalOutput += (id, data) =>
+        {
+            terminalView.OnTerminalOutput(id, data);
+            if (activeTab == 2)
+                WakeUp();
+        };
         conn.Api.CliInstallProgress += progress =>
         {
             ctx.ActiveInstall = progress.Phase is CliInstallPhase.Available or CliInstallPhase.Failed ? null : progress;
+            WakeUp();
         };
 
         views[activeTab].OnActivated(ctx);
@@ -167,15 +192,24 @@ public static class TuiApp
         {
             buffer = new AnsiBuffer(SafeWidth(), SafeHeight());
             var lastRefresh = DateTimeOffset.UtcNow;
+            var lastUptimeTick = DateTimeOffset.UtcNow;
+            var statusPollInFlight = 0;
 
             while (running && !ct.IsCancellationRequested)
             {
-                buffer.Resize(SafeWidth(), SafeHeight());
+                var w = SafeWidth();
+                var h = SafeHeight();
+                if (w != buffer.Width || h != buffer.Height)
+                {
+                    buffer.Resize(w, h);
+                    Volatile.Write(ref dirty, 1);
+                }
 
-                // Handle keyboard input
+                // Drain all pending keyboard input without sleeping between consecutive keys.
                 while (Console.KeyAvailable)
                 {
                     var key = Console.ReadKey(intercept: true);
+                    Volatile.Write(ref dirty, 1);
 
                     if (ctx.ActiveModal is not null)
                     {
@@ -225,18 +259,41 @@ public static class TuiApp
                 if (!running)
                     break;
 
-                if ((DateTimeOffset.UtcNow - lastRefresh).TotalSeconds >= 2)
+                var now = DateTimeOffset.UtcNow;
+                if ((now - lastRefresh).TotalSeconds >= 2 &&
+                    conn.IsRemote && conn.Api.IsConnected &&
+                    Interlocked.CompareExchange(ref statusPollInFlight, 1, 0) == 0)
                 {
-                    lastRefresh = DateTimeOffset.UtcNow;
-                    if (conn.IsRemote && conn.Api.IsConnected)
+                    lastRefresh = now;
+                    _ = Task.Run(async () =>
                     {
-                        try { ctx.Status = await conn.Api.GetStatusAsync(ct); } catch { /* transient */ }
-                    }
+                        try
+                        {
+                            ctx.Status = await conn.Api.GetStatusAsync(ct);
+                            WakeUp();
+                        }
+                        catch { /* transient */ }
+                        finally
+                        {
+                            Volatile.Write(ref statusPollInFlight, 0);
+                        }
+                    }, CancellationToken.None);
                 }
 
-                RenderFrame(buffer, views, activeTab, ctx);
-                buffer.Flush(Console.Out);
-                await Task.Delay(33, ct);
+                if ((now - lastUptimeTick).TotalSeconds >= 1)
+                {
+                    lastUptimeTick = now;
+                    Volatile.Write(ref dirty, 1);
+                }
+
+                if (Interlocked.Exchange(ref dirty, 0) == 1)
+                {
+                    RenderFrame(buffer, views, activeTab, ctx);
+                    buffer.Flush(Console.Out);
+                }
+
+                if (!Console.KeyAvailable)
+                    await wakeup.WaitAsync(15, ct);
             }
         }
         finally

@@ -213,7 +213,12 @@ public sealed class AnsiBuffer
     {
         var diff = RenderDiff();
         if (diff.Length > 0)
+        {
+            // Bracket frame output with synchronized update so terminals commit the frame atomically.
+            output.Write("\x1b[?2026h");
             output.Write(diff);
+            output.Write("\x1b[?2026l");
+        }
         output.Flush();
     }
 }

@@ -9,6 +9,10 @@ public sealed class SettingsView : ITuiView
     private int _subTab; // 0 = General, 1 = Products, 2 = Theme
     private int _row;
     private AppConfig? _draft;
+    private readonly Dictionary<string, string> _resolvedPaths = new(StringComparer.OrdinalIgnoreCase);
+    private string? _cachedConfigPath;
+    private bool _pathsDirty = true;
+    private bool _wasModalOpen;
 
     public string Title => "Settings";
     public string ShortcutsHint => "←/→ Sub-tab · ↑/↓ Field · Enter Edit/Toggle · i Install CLI · Ctrl+S Save";
@@ -17,12 +21,35 @@ public sealed class SettingsView : ITuiView
     {
         _draft = ctx.Config.Clone();
         _row = 0;
+        _pathsDirty = true;
+    }
+
+    private void EnsureCachedPaths(AppConfig cfg)
+    {
+        if (!_pathsDirty)
+            return;
+        _pathsDirty = false;
+        _cachedConfigPath ??= new ConfigStore().Path;
+        foreach (var prod in ProductHost.All)
+            _resolvedPaths[prod.Id] = prod.ResolveExecutable(cfg) ?? "(not found)";
     }
 
     public void Render(AnsiBuffer buf, int x, int y, int w, int h, TuiContext ctx)
     {
         var t = ctx.Theme;
         _draft ??= ctx.Config.Clone();
+
+        if (_wasModalOpen && ctx.ActiveModal is null)
+        {
+            _wasModalOpen = false;
+            _pathsDirty = true;
+        }
+        else if (ctx.ActiveModal is not null)
+        {
+            _wasModalOpen = true;
+        }
+
+        EnsureCachedPaths(_draft);
 
         string[] subTabs = ["General", "Products", "Theme & Paths"];
         var tabLabel = string.Join("  |  ", subTabs.Select((s, i) => i == _subTab ? $"[{s}]" : s));
@@ -50,7 +77,6 @@ public sealed class SettingsView : ITuiView
     public async Task<bool> HandleKeyAsync(ConsoleKeyInfo key, TuiContext ctx)
     {
         _draft ??= ctx.Config.Clone();
-        var items = BuildItems(_draft, ctx);
 
         if (key.Key == ConsoleKey.S && key.Modifiers.HasFlag(ConsoleModifiers.Control))
         {
@@ -71,12 +97,20 @@ public sealed class SettingsView : ITuiView
             case ConsoleKey.UpArrow when _row > 0:
                 _row--;
                 return true;
-            case ConsoleKey.DownArrow when _row < items.Count - 1:
-                _row++;
+            case ConsoleKey.DownArrow:
+            {
+                var count = GetItemCount(_draft);
+                if (_row < count - 1)
+                    _row++;
                 return true;
-            case ConsoleKey.Enter when items.Count > 0:
-                items[_row].OnEdit(ctx);
+            }
+            case ConsoleKey.Enter:
+            {
+                var items = BuildItems(_draft, ctx);
+                if (items.Count > 0)
+                    items[Math.Clamp(_row, 0, items.Count - 1)].OnEdit(ctx);
                 return true;
+            }
             case ConsoleKey.I when _subTab == 1:
             {
                 var products = ProductHost.All;
@@ -88,6 +122,13 @@ public sealed class SettingsView : ITuiView
                 return false;
         }
     }
+
+    private int GetItemCount(AppConfig cfg) => _subTab switch
+    {
+        0 => 11,
+        1 => ProductHost.All.Count * 3 + 2,
+        _ => 4
+    };
 
     private async Task SaveAsync(TuiContext ctx)
     {
@@ -155,7 +196,7 @@ public sealed class SettingsView : ITuiView
             foreach (var prod in ProductHost.All)
             {
                 var settings = cfg.Products.ForProduct(prod.Id)!;
-                var resolved = prod.ResolveExecutable(cfg) ?? "(not found)";
+                var resolved = _resolvedPaths.TryGetValue(prod.Id, out var r) ? r : "(not found)";
                 list.Add(($"{prod.DisplayName} — Source", settings.EffectiveSource.ToString(), c =>
                 {
                     var vals = Enum.GetValues<CliSource>();
@@ -192,7 +233,7 @@ public sealed class SettingsView : ITuiView
                     }
                 }));
             }),
-            ("Config File", new ConfigStore().Path, _ => { }),
+            ("Config File", _cachedConfigPath ?? "", _ => { }),
             ("Log Directory", ConfigStore.LogDirectory, _ => { }),
             ("[ Save Settings ]", "Press Enter to save", c => _ = SaveAsync(c))
         ];

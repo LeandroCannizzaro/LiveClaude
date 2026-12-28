@@ -47,6 +47,15 @@
     <h1>Release Notes</h1>
     <p class="meta">Published releases of LiveClaude.</p>
 
+    <section id="v2.3.8" class="card">
+      <h2>v2.3.8</h2>
+      <div class="meta">Fluid event-driven TUI in LiveClaude.Cli &amp; new LiveClaude.TgCli</div>
+      <ul>
+        <li><strong>LiveClaude.Cli responsiveness:</strong> replaced the fixed 33 ms polling loop with an event-driven wakeup and dirty-frame rendering, moved status polling to the background, added synchronized output, and cached <code>Sessions</code> command previews, <code>Settings</code> CLI path resolution, and incremental <code>Logs</code> tail reads.</li>
+        <li><strong>LiveClaude.TgCli:</strong> added a second cross-platform CLI/TUI built on <code>Terminal.Gui</code> 2.6.0 with native mouse, focus, and keyboard navigation.</li>
+      </ul>
+    </section>
+
     <section id="v2.3.7" class="card">
       <h2>v2.3.7</h2>
       <div class="meta">Windows Console ANSI support for LiveClaude CLI &amp; TUI</div>

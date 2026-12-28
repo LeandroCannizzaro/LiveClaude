@@ -1,3 +1,4 @@
+using System.Text;
 using LiveClaude.Core.Config;
 
 namespace LiveClaude.Cli.Tui.Views;
@@ -5,6 +6,9 @@ namespace LiveClaude.Cli.Tui.Views;
 public sealed class LogsView : ITuiView
 {
     private readonly List<string> _lines = new();
+    private List<string> _filteredLines = new();
+    private bool _filterDirty = true;
+    private int _reloadInFlight;
     private int _scrollOffset;
     private bool _follow = true;
     private string _filter = "";
@@ -18,27 +22,61 @@ public sealed class LogsView : ITuiView
     {
         if (ctx.SelectedInstanceId is not null)
             _target = ctx.SelectedInstanceId;
+        _lastPoll = DateTimeOffset.UtcNow;
         _ = ReloadAsync(ctx);
     }
 
     private async Task ReloadAsync(TuiContext ctx)
     {
+        if (Interlocked.CompareExchange(ref _reloadInFlight, 1, 0) != 0)
+            return;
+
         try
         {
-            _lines.Clear();
+            var loaded = new List<string>();
             if (_target == "supervisor")
             {
                 var path = Path.Combine(ConfigStore.LogDirectory, "supervisor.log");
                 if (File.Exists(path))
-                    _lines.AddRange((await File.ReadAllLinesAsync(path)).TakeLast(500));
+                    loaded.AddRange(await ReadTailLinesAsync(path, 500));
             }
             else
             {
                 var tail = await ctx.Api.GetLogTailAsync(_target, 500);
-                _lines.AddRange(tail);
+                loaded.AddRange(tail);
             }
+
+            _lines.Clear();
+            _lines.AddRange(loaded);
+            _filterDirty = true;
+            ctx.Invalidate();
         }
         catch { /* ignore */ }
+        finally
+        {
+            Volatile.Write(ref _reloadInFlight, 0);
+        }
+    }
+
+    private static async Task<List<string>> ReadTailLinesAsync(string path, int maxLines)
+    {
+        const int maxBytes = 128 * 1024;
+        await using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 4096, useAsync: true);
+        if (fs.Length > maxBytes)
+            fs.Seek(-maxBytes, SeekOrigin.End);
+
+        using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        if (fs.Position > 0)
+            await reader.ReadLineAsync(); // discard partial first line after seek
+
+        var queue = new Queue<string>(maxLines + 1);
+        while (await reader.ReadLineAsync() is { } line)
+        {
+            queue.Enqueue(line);
+            if (queue.Count > maxLines)
+                queue.Dequeue();
+        }
+        return [.. queue];
     }
 
     public void Render(AnsiBuffer buf, int x, int y, int w, int h, TuiContext ctx)
@@ -59,20 +97,24 @@ public sealed class LogsView : ITuiView
 
         buf.DrawBox(x, y, w, h, title, t.BorderFocused, t.Accent, t.Surface);
 
-        var filtered = string.IsNullOrEmpty(_filter)
-            ? _lines
-            : _lines.Where(l => l.Contains(_filter, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (_filterDirty)
+        {
+            _filterDirty = false;
+            _filteredLines = string.IsNullOrEmpty(_filter)
+                ? [.. _lines]
+                : _lines.Where(l => l.Contains(_filter, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
 
         var visible = Math.Max(1, h - 2);
-        var maxOffset = Math.Max(0, filtered.Count - visible);
+        var maxOffset = Math.Max(0, _filteredLines.Count - visible);
         if (_follow)
             _scrollOffset = maxOffset;
         else
             _scrollOffset = Math.Clamp(_scrollOffset, 0, maxOffset);
 
-        for (var i = 0; i < visible && _scrollOffset + i < filtered.Count; i++)
+        for (var i = 0; i < visible && _scrollOffset + i < _filteredLines.Count; i++)
         {
-            var line = filtered[_scrollOffset + i];
+            var line = _filteredLines[_scrollOffset + i];
             var fg = line.Contains("error", StringComparison.OrdinalIgnoreCase) || line.Contains("fail", StringComparison.OrdinalIgnoreCase)
                 ? t.Danger
                 : (line.Contains("warn", StringComparison.OrdinalIgnoreCase) ? t.Warning : t.Text);
@@ -104,7 +146,11 @@ public sealed class LogsView : ITuiView
             case ConsoleKey.Oem2 when key.KeyChar == '/':
                 ctx.ShowModal(new InputModal("Filter Logs", "Text to match (empty to clear):", _filter, false, v =>
                 {
-                    if (v is not null) _filter = v;
+                    if (v is not null)
+                    {
+                        _filter = v;
+                        _filterDirty = true;
+                    }
                 }));
                 return true;
             case ConsoleKey.Oem4 or ConsoleKey.Oem6:

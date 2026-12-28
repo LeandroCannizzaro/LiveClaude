@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(BaseTargetFramework)</TargetFramework>
+    <AssemblyName>LiveClaude.TgCli</AssemblyName>
+    <RootNamespace>LiveClaude.TgCli</RootNamespace>
+    <StartupObject>LiveClaude.TgCli.Program</StartupObject>
+    <UseAppHost>true</UseAppHost>
+    <RuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;osx-x64;osx-arm64</RuntimeIdentifiers>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Terminal.Gui" Version="2.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LiveClaude.Abstractions\LiveClaude.Abstractions.csproj" />
+    <ProjectReference Include="..\LiveClaude.Core\LiveClaude.Core.csproj" />
+    <ProjectReference Include="..\LiveClaude.Vt\LiveClaude.Vt.csproj" />
+    <ProjectReference Include="..\LiveClaude.Service\LiveClaude.Service.csproj" />
+    <ProjectReference Include="..\LiveClaude.Cli\LiveClaude.Cli.csproj" />
+  </ItemGroup>
+
+  <Import Project="..\..\build\PlatformAssemblies.props" />
+  <Import Project="..\..\build\ProductAssemblies.props" />
+
+</Project>

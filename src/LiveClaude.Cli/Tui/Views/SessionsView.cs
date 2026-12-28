@@ -10,6 +10,10 @@ public sealed class SessionsView : ITuiView
     private int _selectedField;
     private bool _editingForm;
     private SessionConfig _draft = new();
+    private string _cachedPreview = "";
+    private bool _cachedPreviewIsError;
+    private bool _previewDirty = true;
+    private bool _wasModalOpen;
 
     public string Title => "Sessions";
     public string ShortcutsHint => _editingForm
@@ -41,6 +45,7 @@ public sealed class SessionsView : ITuiView
             _draft = new SessionConfig();
         }
         _selectedField = 0;
+        _previewDirty = true;
     }
 
     public void Render(AnsiBuffer buf, int x, int y, int w, int h, TuiContext ctx)
@@ -93,19 +98,36 @@ public sealed class SessionsView : ITuiView
             buf.WriteTruncated(x + leftW + 27, rowY, value, Math.Max(1, rightW - 29), t.Text, bg);
         }
 
-        // Command preview box
+        // Command preview box (recomputed only when draft/selection changes, never on every frame)
+        if (_wasModalOpen && ctx.ActiveModal is null)
+        {
+            _wasModalOpen = false;
+            _previewDirty = true;
+        }
+        else if (ctx.ActiveModal is not null)
+        {
+            _wasModalOpen = true;
+        }
+
+        if (_previewDirty)
+        {
+            _previewDirty = false;
+            try
+            {
+                var product = ProductHost.Get(_draft.ProductId);
+                var plan = product.BuildLaunch(_draft, ctx.Config, new LaunchContext(LastStopUtc: _draft.ContinuePrevious ? DateTimeOffset.UtcNow : null));
+                _cachedPreview = Cli.CliOutput.FormatCommand(plan.ExecutablePath, plan.Arguments);
+                _cachedPreviewIsError = false;
+            }
+            catch (Exception ex)
+            {
+                _cachedPreview = ex.Message;
+                _cachedPreviewIsError = true;
+            }
+        }
+
         buf.DrawBox(x + leftW, y + formH, rightW, previewH, "Command Preview", t.Border, t.Muted, t.Surface);
-        try
-        {
-            var product = ProductHost.Get(_draft.ProductId);
-            var plan = product.BuildLaunch(_draft, ctx.Config, new LaunchContext(LastStopUtc: _draft.ContinuePrevious ? DateTimeOffset.UtcNow : null));
-            var cmd = Cli.CliOutput.FormatCommand(plan.ExecutablePath, plan.Arguments);
-            buf.WriteTruncated(x + leftW + 2, y + formH + 1, cmd, rightW - 4, t.Text, t.Surface);
-        }
-        catch (Exception ex)
-        {
-            buf.WriteTruncated(x + leftW + 2, y + formH + 1, ex.Message, rightW - 4, t.Danger, t.Surface);
-        }
+        buf.WriteTruncated(x + leftW + 2, y + formH + 1, _cachedPreview, rightW - 4, _cachedPreviewIsError ? t.Danger : t.Text, t.Surface);
     }
 
     public async Task<bool> HandleKeyAsync(ConsoleKeyInfo key, TuiContext ctx)
@@ -131,6 +153,7 @@ public sealed class SessionsView : ITuiView
                     _draft = new SessionConfig { Name = "New Session", Directory = Environment.CurrentDirectory };
                     _selectedField = 0;
                     _editingForm = true;
+                    _previewDirty = true;
                     return true;
                 case ConsoleKey.D when sessions.Count > 0:
                 {
@@ -183,6 +206,7 @@ public sealed class SessionsView : ITuiView
                 return true;
             case ConsoleKey.Enter:
                 fields[_selectedField].OnEdit(ctx);
+                _previewDirty = true;
                 return true;
             case ConsoleKey.P:
                 await RunTrustAsync(ctx);
