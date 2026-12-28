@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using LiveClaude.Abstractions;
 using LiveClaude.Cli.Cli;
@@ -10,6 +11,7 @@ public static class Program
 {
     public static async Task<int> Main(string[] rawArgs)
     {
+        EnableWindowsVirtualTerminal();
         Console.OutputEncoding = Encoding.UTF8;
         Console.InputEncoding = Encoding.UTF8;
 
@@ -137,4 +139,32 @@ public static class Program
             """);
         return 0;
     }
+
+    private static void EnableWindowsVirtualTerminal()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        EnableVtOnHandle(-11); // STD_OUTPUT_HANDLE
+        EnableVtOnHandle(-12); // STD_ERROR_HANDLE
+    }
+
+    private static void EnableVtOnHandle(int stdHandleId)
+    {
+        const uint enableVirtualTerminalProcessing = 0x0004;
+        var handle = GetStdHandle(stdHandleId);
+        if (handle == IntPtr.Zero || handle == new IntPtr(-1))
+            return;
+        if (GetConsoleMode(handle, out var mode))
+            SetConsoleMode(handle, mode | enableVirtualTerminalProcessing);
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr GetStdHandle(int nStdHandle);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetConsoleMode(IntPtr hConsoleHandle, out uint lpMode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetConsoleMode(IntPtr hConsoleHandle, uint dwMode);
 }

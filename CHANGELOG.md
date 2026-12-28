@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.7] - 2026-12-28
+
+### Fixed
+
+- Enable Windows `ENABLE_VIRTUAL_TERMINAL_PROCESSING` on `stdout`/`stderr` at startup in `LiveClaude.Cli` so the interactive TUI and ANSI colors render properly in Windows Console (`conhost.exe`).
+
 ## [2.3.6] - 2026-12-28
 
 ### Added
