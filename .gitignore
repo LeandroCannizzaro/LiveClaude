@@ -33,3 +33,6 @@ desktop.ini
 ## Local state
 local.settings.json
 *.local.json
+
+## Plan drafts
+plans/draft-*/
