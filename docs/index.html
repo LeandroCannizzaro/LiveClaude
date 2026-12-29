@@ -38,8 +38,8 @@
     <p class="lead">
       LiveClaude supervises Remote Control and worker agent processes across crashes, sign-ins, and reboots on
       <strong>Windows</strong>, <strong>Linux</strong>, and <strong>macOS</strong> — supporting
-      <strong>Claude Code</strong>, <strong>Cursor My Machines</strong>, and <strong>Antigravity</strong>,
-      with an embedded pseudo terminal, environment cleanup, custom themes, and cross-platform auto-updates.
+      <strong>Claude Code</strong>, <strong>Cursor My Machines</strong>, <strong>Antigravity</strong>, and <strong>OpenAI Codex (ChatGPT)</strong>,
+      with an embedded pseudo terminal, two terminal clients (<code>LiveClaude.Cli</code> &amp; <code>LiveClaude.TgCli</code>), environment cleanup, custom themes, and cross-platform auto-updates.
     </p>
     <div class="cta">
       <a id="download-btn" class="btn primary" href="https://github.com/LeandroCannizzaro/LiveClaude/releases/latest">Download Latest</a>
@@ -58,7 +58,8 @@
     </p>
     <div class="tags">
       <span>Windows · Linux · macOS</span>
-      <span>Claude · Cursor · Antigravity</span>
+      <span>Claude · Cursor · Antigravity · Codex (ChatGPT)</span>
+      <span>Desktop + CLI &amp; TUI</span>
       <span>Embedded ConPTY / PTY</span>
       <span>100% Local Config</span>
     </div>
@@ -73,18 +74,18 @@
   </div>
   <div class="feature">
     <div class="ico">🧩</div>
-    <h3>Three Agent Products</h3>
-    <p>Run <code>claude remote-control</code>, Cursor <code>agent worker start</code>, and <code>agy --remote-control</code> side by side from one app.</p>
+    <h3>Four Agent Products</h3>
+    <p>Run <code>claude remote-control</code>, Cursor <code>agent worker start</code>, <code>agy --remote-control</code>, and OpenAI <code>codex remote-control</code> (ChatGPT) side by side from one app.</p>
   </div>
   <div class="feature">
     <div class="ico">💻</div>
-    <h3>Embedded Pseudo Terminal</h3>
-    <p>Real ConPTY / POSIX PTY inside the app for workspace trust prompts, interactive login, live steering, and session URL capture.</p>
+    <h3>Embedded PTY &amp; Dual TUI/CLI</h3>
+    <p>Real ConPTY / POSIX PTY inside the desktop app, plus full CLI commands and two interactive terminal UIs (<code>LiveClaude.Cli</code> and <code>LiveClaude.TgCli</code>).</p>
   </div>
   <div class="feature">
     <div class="ico">🎨</div>
-    <h3>Themes &amp; Auto-Update</h3>
-    <p>5 built-in themes + 12-token live Color Picker, plus SHA-256 verified in-app updates across Windows, Linux, and macOS.</p>
+    <h3>10 Themes &amp; Auto-Update</h3>
+    <p>10 built-in themes + 12-token live Color Picker, plus SHA-256 verified self-updates across desktop, CLI, and TUI on Windows, Linux, and macOS.</p>
   </div>
 </div>
 
@@ -354,7 +355,7 @@
       </ul>
       <h3>Inner Editor Tabs</h3>
       <ol>
-        <li><strong>General &amp; Product:</strong> choose <b>Product</b> (<code>Claude Code</code>, <code>Cursor</code>, or <code>Antigravity</code>), <b>Name</b>, <b>Directory</b> (with <b>Browse…</b> picker), <b>Enabled</b>, <b>Start with the supervisor</b>, and (for Claude) <b>Pre-create a session in this directory</b>.</li>
+        <li><strong>General &amp; Product:</strong> choose <b>Product</b> (<code>Claude Code</code>, <code>Cursor</code>, <code>Antigravity</code>, or <code>OpenAI Codex</code>), <b>Name</b>, <b>Directory</b> (with <b>Browse…</b> picker), <b>Enabled</b>, <b>Start with the supervisor</b>, and (for Claude) <b>Pre-create a session in this directory</b>.</li>
         <li><strong>Product Options:</strong> dynamically displays all CLI flags specific to the selected product (detailed in Section 8).</li>
         <li><strong>Command Preview:</strong> renders the exact executable and argument vector that LiveClaude will spawn, with an <b>Update preview</b> button.</li>
       </ol>
@@ -483,7 +484,7 @@
         <div>⚠️</div>
         <div>
           <b>Run system-wide hosts under your own user account</b>
-          Running as <code>LocalSystem</code> or <code>root</code> uses a different home directory, so Claude/Cursor/Antigravity credentials stored in your user profile will not be found.
+          Running as <code>LocalSystem</code> or <code>root</code> uses a different home directory, so Claude/Cursor/Antigravity/Codex (ChatGPT) credentials stored in your user profile will not be found.
         </div>
       </div>
     </article>
@@ -560,7 +561,24 @@
         <tr><td><code>status</code></td><td>Prints current supervisor and autostart host status.</td></tr>
       </table>
       <p>Legacy Windows aliases (<code>install-service</code>, <code>uninstall-service</code>, <code>start-service</code>, <code>stop-service</code>, <code>install-task</code>, <code>uninstall-task</code>) remain supported.</p>
-      <p>For day-to-day terminal control, <code>LiveClaude.Cli</code> (<code>liveclaude-cli</code> on Linux) also provides full CLI subcommands (sessions, instances, logs, terminal, environments, settings, hosting, <code>update [--check]</code>) as well as an interactive event-driven TUI when launched without arguments (including automatic Windows Virtual Terminal setup for <code>conhost.exe</code> and startup update checks). A parallel <code>Terminal.Gui</code>-based CLI/TUI (<code>LiveClaude.TgCli</code> / <code>liveclaude-tgcli</code>) is also bundled as an isolated single-file binary in installer packages with native mouse, widget support, self-update (<code>F9</code>), and startup diagnostics in <code>tgcli.log</code>.</p>
+      <p>For day-to-day terminal control, two full-featured CLI/TUI executables are bundled across Windows, Linux, and macOS:</p>
+      <ul>
+        <li><strong><code>LiveClaude.Cli</code> (<code>liveclaude-cli</code> on Linux):</strong> zero-dependency CLI and ultra-fast event-driven TUI (with automatic Windows Virtual Terminal setup for <code>conhost.exe</code>, synchronized output, and cached views). Checks for LiveClaude updates on startup and lets you update with <code>u</code> in the TUI.</li>
+        <li><strong><code>LiveClaude.TgCli</code> (<code>liveclaude-tgcli</code> on Linux):</strong> parallel CLI and interactive TUI built on <code>Terminal.Gui</code> v2 with native mouse support, scrollable lists, sub-tabs, startup update checks (<code>F9</code> to update), and startup diagnostics in <code>tgcli.log</code>.</li>
+      </ul>
+      <p>Launching either executable with no arguments (or <code>tui</code>) opens its interactive 7-tab TUI. Both also support the same non-interactive CLI subcommands (with <code>--json</code> and <code>--in-process</code>):</p>
+      <table class="ref">
+        <tr><th>Command</th><th>Description</th></tr>
+        <tr><td><code>ps</code> / <code>status</code></td><td>List supervised instances, states, PIDs, and supervisor host status.</td></tr>
+        <tr><td><code>start|stop|restart &lt;target&gt;</code></td><td>Control a specific instance (by ID or name) or <code>all</code>.</td></tr>
+        <tr><td><code>session list|show|add|edit|remove|preview|trust|login</code></td><td>Manage session configurations, preview launch commands, or run trust/login flows.</td></tr>
+        <tr><td><code>terminal attach &lt;target&gt;</code> / <code>terminal open &lt;dir&gt;</code></td><td>Attach to a running instance PTY (<code>Ctrl+]</code> to detach) or open an interactive CLI locally.</td></tr>
+        <tr><td><code>logs &lt;target|supervisor&gt; [--lines N] [--follow]</code></td><td>Inspect or stream instance and supervisor logs.</td></tr>
+        <tr><td><code>env list|delete|clean-stale|clean-duplicates</code></td><td>Manage Anthropic Remote Control bridge environments.</td></tr>
+        <tr><td><code>host status|install|uninstall|start|stop</code></td><td>Manage the user or system autostart supervisor host.</td></tr>
+        <tr><td><code>settings show|set</code> / <code>product list|set|install-cli</code></td><td>Inspect or update supervisor settings and managed agent CLIs.</td></tr>
+        <tr><td><code>update [--check] [--yes]</code></td><td>Check GitHub Releases for a newer LiveClaude version or download, verify SHA-256, and install it.</td></tr>
+      </table>
     </article>
 
     <!-- 16. Privacy & FAQ -->
