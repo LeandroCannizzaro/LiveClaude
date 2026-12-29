@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using LiveClaude.Abstractions;
 using LiveClaude.App.Services;
+using LiveClaude.Core.Updates;
 using LiveClaude.Core.Config;
 using LiveClaude.Core.Model;
 using LiveClaude.Core.Supervision;

@@ -1,9 +1,11 @@
 using System.Collections.ObjectModel;
 using LiveClaude.Abstractions;
 using LiveClaude.Cli.Cli;
+using LiveClaude.Cli.Cli.Commands;
 using LiveClaude.Core.Ipc;
 using LiveClaude.Core.Model;
 using LiveClaude.Core.Supervision;
+using LiveClaude.Core.Updates;
 using Terminal.Gui.App;
 using Terminal.Gui.ViewBase;
 using Terminal.Gui.Views;
@@ -86,10 +88,48 @@ public static class TgTuiApp
         };
         statusBar.Add(
             new Shortcut(Terminal.Gui.Input.Key.F5, "Refresh", () => _ = RefreshAllAsync()),
+            new Shortcut(Terminal.Gui.Input.Key.F9, "Update", () => _ = RunUpdateAsync()),
             new Shortcut(Terminal.Gui.Input.Key.Q.WithCtrl, "Quit", () => app.RequestStop())
         );
 
         win.Add(tabs, statusBar);
+
+        async Task RunUpdateAsync()
+        {
+            var upd = state.AvailableUpdate ?? await UpdateCommands.CheckAvailableAsync(TimeSpan.FromSeconds(5), ct);
+            if (upd is null)
+            {
+                app.Invoke(() => MessageBox.Query(app, "Updates", $"LiveClaude is up to date (v{UpdateVersions.Current().ToString(3)}).", "OK"));
+                return;
+            }
+
+            state.AvailableUpdate = upd;
+            var confirm = 1;
+            app.Invoke(() => confirm = MessageBox.Query(app, "Update Required", $"Install LiveClaude v{upd.Version.ToString(3)} now?", "Yes", "No") ?? 1);
+            if (confirm != 0) return;
+
+            try
+            {
+                var launched = await UpdateCommands.InstallFromTuiAsync(upd, msg => app.Invoke(() =>
+                    headerLabel.Text = $"{FormatHeader(conn.IsRemote, conn.Api.IsConnected, state.Status)} · {msg}"), ct);
+                if (launched)
+                    app.Invoke(() => app.RequestStop());
+            }
+            catch (Exception ex)
+            {
+                app.Invoke(() => MessageBox.ErrorQuery(app, "Update Failed", ex.Message, "OK"));
+            }
+        }
+
+        _ = Task.Run(async () =>
+        {
+            var upd = await UpdateCommands.CheckAvailableAsync(TimeSpan.FromSeconds(5), ct);
+            if (upd is not null)
+            {
+                state.AvailableUpdate = upd;
+                app.Invoke(() => headerLabel.Text = FormatHeader(conn.IsRemote, conn.Api.IsConnected, state.Status, upd));
+            }
+        }, CancellationToken.None);
 
         async Task RefreshAllAsync()
         {
@@ -99,7 +139,7 @@ public static class TgTuiApp
                 state.Config = await conn.Api.GetConfigAsync(ct);
                 app.Invoke(() =>
                 {
-                    headerLabel.Text = FormatHeader(conn.IsRemote, conn.Api.IsConnected, state.Status);
+                    headerLabel.Text = FormatHeader(conn.IsRemote, conn.Api.IsConnected, state.Status, state.AvailableUpdate);
                     dashboard.Refresh();
                     sessions.Refresh();
                 });
@@ -112,7 +152,7 @@ public static class TgTuiApp
             state.Status = s;
             app.Invoke(() =>
             {
-                headerLabel.Text = FormatHeader(conn.IsRemote, conn.Api.IsConnected, state.Status);
+                headerLabel.Text = FormatHeader(conn.IsRemote, conn.Api.IsConnected, state.Status, state.AvailableUpdate);
                 dashboard.Refresh();
             });
         };
@@ -136,7 +176,7 @@ public static class TgTuiApp
                         state.Status = await conn.Api.GetStatusAsync(pollCts.Token);
                         app.Invoke(() =>
                         {
-                            headerLabel.Text = FormatHeader(conn.IsRemote, conn.Api.IsConnected, state.Status);
+                            headerLabel.Text = FormatHeader(conn.IsRemote, conn.Api.IsConnected, state.Status, state.AvailableUpdate);
                             dashboard.Refresh();
                         });
                     }
@@ -158,10 +198,11 @@ public static class TgTuiApp
         return 0;
     }
 
-    private static string FormatHeader(bool isRemote, bool isConnected, SupervisorStatus status)
+    private static string FormatHeader(bool isRemote, bool isConnected, SupervisorStatus status, AvailableUpdate? update = null)
     {
         var conn = isRemote ? (isConnected ? $"Connected ({status.Host})" : "Reconnecting...") : "In-process";
-        return $"LiveClaude · {conn} · {status.Platform} · {status.Instances.Count} session(s)";
+        var upd = update is not null ? $" · ▲ Update v{update.Version.ToString(3)} required (F9)" : "";
+        return $"LiveClaude · {conn} · {status.Platform} · {status.Instances.Count} session(s){upd}";
     }
 }
 
@@ -172,6 +213,7 @@ internal sealed class TgSharedState(ISupervisorApi api, bool isRemote, Superviso
     public SupervisorStatus Status { get; set; } = status;
     public AppConfig Config { get; set; } = config;
     public string? SelectedInstanceId { get; set; } = status.Instances.FirstOrDefault()?.Id;
+    public AvailableUpdate? AvailableUpdate { get; set; }
 }
 
 internal sealed class TgTabHandle(View root, Action refresh)

@@ -52,10 +52,17 @@ public static class Program
 
         try
         {
+            if (!args.Json && command is not null and not "tui" and not "ui" and not "update" and not "help" and not "version")
+            {
+                if (UpdateCommands.GetCachedNoticeAndRefreshInBackground() is { } notice)
+                    CliOutput.Warn(notice);
+            }
+
             return command switch
             {
                 null or "tui" or "ui" => await TuiApp.RunAsync(args.InProcess, cts.Token),
                 "help" => PrintHelp(),
+                "update" => await UpdateCommands.RunAsync(args, cts.Token),
                 "ps" or "status" or "dashboard" or "list" => await InstanceCommands.ListAsync(args, cts.Token),
                 "start" or "stop" or "restart" => await InstanceCommands.ControlAsync(command, args, cts.Token),
                 "session" or "sessions" => await SessionCommands.RunAsync(args, cts.Token),
@@ -136,6 +143,8 @@ public static class Program
               product list                      List agent products and detected CLIs
               product set <id> [--source ...]   Configure product CLI source/path
               product install-cli <id>          Install/update managed CLI
+
+              update [--check] [--yes]          Check for or install a LiveClaude update
             """);
         return 0;
     }

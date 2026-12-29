@@ -7,7 +7,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace LiveClaude.App.Services;
+namespace LiveClaude.Core.Updates;
 
 public sealed record UpdatePackage(
     [property: JsonPropertyName("url")] Uri Url,
@@ -43,7 +43,7 @@ public static class UpdateVersions
 {
     public static Version Current()
     {
-        var asm = typeof(UpdateVersions).Assembly;
+        var asm = Assembly.GetEntryAssembly() ?? typeof(UpdateVersions).Assembly;
         var info = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         if (TryParse(info) is { } v)
             return v;

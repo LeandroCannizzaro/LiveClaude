@@ -12,6 +12,7 @@ using LiveClaude.Core.Ipc;
 using LiveClaude.Core.Model;
 using LiveClaude.Core.Products;
 using LiveClaude.Core.Supervision;
+using LiveClaude.Core.Updates;
 
 namespace LiveClaude.App.ViewModels;
 

@@ -15,12 +15,31 @@ namespace LiveClaude.TgCli.Tui;
 
 internal static class TgViews
 {
+    private static ListView CreateTextList(Pos x, Pos y, Dim width, Dim height, ObservableCollection<string> lines) =>
+        new()
+        {
+            X = x,
+            Y = y,
+            Width = width,
+            Height = height,
+            Source = new ListWrapper<string>(lines)
+        };
+
+    private static void SetLines(ObservableCollection<string> target, IEnumerable<string> lines)
+    {
+        target.Clear();
+        foreach (var line in lines)
+            target.Add(line);
+    }
+
     public static TgTabHandle CreateDashboardTab(IApplication app, TgSharedState state)
     {
         var root = new View { Width = Dim.Fill(), Height = Dim.Fill() };
         var items = new ObservableCollection<string>();
-        var list = new ListView { X = 0, Y = 0, Width = Dim.Percent(45), Height = Dim.Fill(2), Source = new ListWrapper<string>(items) };
-        var details = new TextView { X = Pos.Right(list) + 1, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(2), ReadOnly = true };
+        var detailLines = new ObservableCollection<string>();
+
+        var list = CreateTextList(0, 0, Dim.Percent(45), Dim.Fill(2), items);
+        var details = CreateTextList(Pos.Right(list) + 1, 0, Dim.Fill(), Dim.Fill(2), detailLines);
 
         var btnStart = new Button { X = 1, Y = Pos.AnchorEnd(1), Text = "Start" };
         var btnStop = new Button { X = Pos.Right(btnStart) + 2, Y = Pos.AnchorEnd(1), Text = "Stop" };
@@ -29,20 +48,26 @@ internal static class TgViews
         void UpdateDetails()
         {
             var idx = list.SelectedItem ?? 0;
-            if (idx < 0 || idx >= state.Status.Instances.Count) { details.Text = "No instances configured."; return; }
+            if (idx < 0 || idx >= state.Status.Instances.Count)
+            {
+                SetLines(detailLines, ["No instances configured."]);
+                return;
+            }
+
             var inst = state.Status.Instances[idx];
             state.SelectedInstanceId = inst.Id;
-            details.Text = $"""
-                Name:       {inst.Name}
-                Product:    {inst.ProductDisplayName}
-                State:      {inst.State} {(string.IsNullOrWhiteSpace(inst.StatusDetail) ? "" : $"({inst.StatusDetail})")}
-                Directory:  {inst.Directory}
-                PID:        {inst.ProcessId?.ToString() ?? "-"}
-                Restarts:   {inst.RestartCount}
-                URL:        {inst.SessionUrl ?? "-"}
-                Last Line:  {inst.LastOutput ?? "-"}
-                Error:      {inst.LastError ?? "-"}
-                """;
+            SetLines(detailLines,
+            [
+                $"Name:       {inst.Name}",
+                $"Product:    {inst.ProductDisplayName}",
+                $"State:      {inst.State}{(string.IsNullOrWhiteSpace(inst.StatusDetail) ? "" : $" ({inst.StatusDetail})")}",
+                $"Directory:  {inst.Directory}",
+                $"PID:        {inst.ProcessId?.ToString() ?? "-"}",
+                $"Restarts:   {inst.RestartCount}",
+                $"URL:        {inst.SessionUrl ?? "-"}",
+                $"Last Line:  {inst.LastOutput ?? "-"}",
+                $"Error:      {inst.LastError ?? "-"}"
+            ]);
         }
 
         void Refresh()
@@ -79,8 +104,10 @@ internal static class TgViews
     {
         var root = new View { Width = Dim.Fill(), Height = Dim.Fill() };
         var items = new ObservableCollection<string>();
-        var list = new ListView { X = 0, Y = 0, Width = Dim.Percent(35), Height = Dim.Fill(2), Source = new ListWrapper<string>(items) };
-        var editor = new TextView { X = Pos.Right(list) + 1, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(2), ReadOnly = true };
+        var editorLines = new ObservableCollection<string>();
+
+        var list = CreateTextList(0, 0, Dim.Percent(35), Dim.Fill(2), items);
+        var editor = CreateTextList(Pos.Right(list) + 1, 0, Dim.Fill(), Dim.Fill(2), editorLines);
         var btnDelete = new Button { X = 1, Y = Pos.AnchorEnd(1), Text = "Delete" };
 
         string? lastPreviewId = null;
@@ -89,7 +116,12 @@ internal static class TgViews
         void UpdateEditor()
         {
             var idx = list.SelectedItem ?? 0;
-            if (idx < 0 || idx >= state.Config.Sessions.Count) { editor.Text = "No sessions."; return; }
+            if (idx < 0 || idx >= state.Config.Sessions.Count)
+            {
+                SetLines(editorLines, ["No sessions."]);
+                return;
+            }
+
             var s = state.Config.Sessions[idx];
             if (!string.Equals(lastPreviewId, s.Id, StringComparison.OrdinalIgnoreCase))
             {
@@ -102,19 +134,20 @@ internal static class TgViews
                 catch (Exception ex) { cachedPreview = ex.Message; }
             }
 
-            editor.Text = $"""
-                Name:        {s.Name}
-                Product:     {s.ProductId}
-                Directory:   {s.Directory}
-                Enabled:     {s.Enabled}
-                AutoStart:   {s.AutoStart}
-                Spawn:       {s.Spawn}
-                Permissions: {s.PermissionMode}
-                Capacity:    {s.Capacity}
-
-                Command Preview:
-                {cachedPreview}
-                """;
+            SetLines(editorLines,
+            [
+                $"Name:        {s.Name}",
+                $"Product:     {s.ProductId}",
+                $"Directory:   {s.Directory}",
+                $"Enabled:     {s.Enabled}",
+                $"AutoStart:   {s.AutoStart}",
+                $"Spawn:       {s.Spawn}",
+                $"Permissions: {s.PermissionMode}",
+                $"Capacity:    {s.Capacity}",
+                "",
+                "Command Preview:",
+                cachedPreview
+            ]);
         }
 
         void Refresh()
@@ -154,8 +187,9 @@ internal static class TgViews
     public static TgTerminalHandle CreateTerminalTab(IApplication app, TgSharedState state)
     {
         var root = new View { Width = Dim.Fill(), Height = Dim.Fill() };
-        var output = new TextView { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(2), ReadOnly = true };
-        var input = new TextField { X = 0, Y = Pos.AnchorEnd(1), Width = Dim.Fill(10) };
+        var lines = new ObservableCollection<string>();
+        var output = CreateTextList(0, 0, Dim.Fill(), Dim.Fill(2), lines);
+        var input = new TextField { X = 0, Y = Pos.AnchorEnd(1), Width = Dim.Fill(12) };
         var btnSend = new Button { X = Pos.Right(input) + 1, Y = Pos.AnchorEnd(1), Text = "Send" };
 
         void Send()
@@ -173,44 +207,89 @@ internal static class TgViews
         return new TgTerminalHandle(root, (id, data) =>
         {
             if (!string.Equals(id, state.SelectedInstanceId, StringComparison.OrdinalIgnoreCase)) return;
-            output.Text = (output.Text ?? "") + data;
-            output.MoveEnd();
+            foreach (var raw in data.Replace("\r", "").Split('\n'))
+            {
+                if (raw.Length > 0)
+                    lines.Add(raw);
+            }
+            while (lines.Count > 500)
+                lines.RemoveAt(0);
+            if (lines.Count > 0)
+                output.SelectedItem = lines.Count - 1;
         });
     }
 
     public static TgTabHandle CreateLogsTab(IApplication app, TgSharedState state)
     {
         var root = new View { Width = Dim.Fill(), Height = Dim.Fill() };
-        var filterField = new TextField { X = 1, Y = 0, Width = 30, Text = "" };
+        var lblSource = new Label { X = 0, Y = 0, Width = 28, Text = "Source: supervisor.log" };
+        var btnPrev = new Button { X = Pos.Right(lblSource) + 1, Y = 0, Text = "<" };
+        var btnNext = new Button { X = Pos.Right(btnPrev) + 1, Y = 0, Text = ">" };
+        var lblFilter = new Label { X = Pos.Right(btnNext) + 2, Y = 0, Text = "Filter:" };
+        var filterField = new TextField { X = Pos.Right(lblFilter) + 1, Y = 0, Width = 24, Text = "" };
         var btnReload = new Button { X = Pos.Right(filterField) + 2, Y = 0, Text = "Reload" };
-        var text = new TextView { X = 0, Y = 1, Width = Dim.Fill(), Height = Dim.Fill(), ReadOnly = true };
+
+        var logLines = new ObservableCollection<string>();
+        var list = CreateTextList(0, 1, Dim.Fill(), Dim.Fill(), logLines);
+
         List<string> rawLines = new();
+        var target = "supervisor";
 
         void ApplyFilter()
         {
             var f = filterField.Text ?? "";
-            var lines = string.IsNullOrEmpty(f) ? rawLines : rawLines.Where(l => l.Contains(f, StringComparison.OrdinalIgnoreCase)).ToList();
-            text.Text = string.Join(Environment.NewLine, lines);
-            text.MoveEnd();
+            var filtered = string.IsNullOrEmpty(f)
+                ? rawLines
+                : rawLines.Where(l => l.Contains(f, StringComparison.OrdinalIgnoreCase)).ToList();
+
+            SetLines(logLines, filtered.Count > 0 ? filtered : ["(no log lines)"]);
+            if (logLines.Count > 0)
+                list.SelectedItem = logLines.Count - 1;
         }
 
         void Refresh()
         {
+            var sourceName = target == "supervisor"
+                ? "supervisor.log"
+                : state.Status.Instances.FirstOrDefault(i => string.Equals(i.Id, target, StringComparison.OrdinalIgnoreCase))?.Name ?? target;
+            lblSource.Text = $"Source: {sourceName}";
+
             _ = Task.Run(async () =>
             {
                 try
                 {
-                    var path = Path.Combine(ConfigStore.LogDirectory, "supervisor.log");
-                    var loaded = File.Exists(path) ? await ReadTailAsync(path, 500) : new List<string>();
+                    List<string> loaded;
+                    if (target == "supervisor")
+                    {
+                        var path = Path.Combine(ConfigStore.LogDirectory, "supervisor.log");
+                        loaded = File.Exists(path) ? await ReadTailAsync(path, 500) : new List<string>();
+                    }
+                    else
+                    {
+                        loaded = (await state.Api.GetLogTailAsync(target, 500)).ToList();
+                    }
                     app.Invoke(() => { rawLines = loaded; ApplyFilter(); });
                 }
                 catch { /* ignore */ }
             });
         }
 
+        void SwitchSource(int delta)
+        {
+            var sources = new List<string> { "supervisor" };
+            sources.AddRange(state.Status.Instances.Select(i => i.Id));
+            var idx = Math.Max(0, sources.IndexOf(target));
+            target = sources[(idx + delta + sources.Count) % sources.Count];
+            Refresh();
+        }
+
+        btnPrev.Accepting += (_, _) => SwitchSource(-1);
+        btnNext.Accepting += (_, _) => SwitchSource(1);
         filterField.TextChanged += (_, _) => ApplyFilter();
         btnReload.Accepting += (_, _) => Refresh();
-        root.Add(new Label { X = 0, Y = 0, Text = "" }, filterField, btnReload, text);
+
+        root.Add(lblSource, btnPrev, btnNext, lblFilter, filterField, btnReload, list);
+        Refresh();
         return new TgTabHandle(root, Refresh);
     }
 
@@ -218,7 +297,7 @@ internal static class TgViews
     {
         var root = new View { Width = Dim.Fill(), Height = Dim.Fill() };
         var items = new ObservableCollection<string>();
-        var list = new ListView { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(2), Source = new ListWrapper<string>(items) };
+        var list = CreateTextList(0, 0, Dim.Fill(), Dim.Fill(2), items);
         var btnLoad = new Button { X = 1, Y = Pos.AnchorEnd(1), Text = "Load Environments" };
 
         void Refresh()
@@ -248,7 +327,9 @@ internal static class TgViews
     public static TgTabHandle CreateHostingTab(IApplication app, TgSharedState state)
     {
         var root = new View { Width = Dim.Fill(), Height = Dim.Fill() };
-        var info = new TextView { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(), ReadOnly = true };
+        var lines = new ObservableCollection<string>(["Checking autostart host status..."]);
+        var list = CreateTextList(0, 0, Dim.Fill(), Dim.Fill(2), lines);
+        var btnRefresh = new Button { X = 1, Y = Pos.AnchorEnd(1), Text = "Refresh" };
 
         void Refresh()
         {
@@ -259,18 +340,25 @@ internal static class TgViews
                     var p = PlatformLoader.Current;
                     var u = await p.UserAutostart.QueryAsync();
                     var s = p.SystemAutostart is not null ? await p.SystemAutostart.QueryAsync() : null;
-                    var sb = new StringBuilder();
-                    sb.AppendLine($"[User] {p.UserAutostart.DisplayName}: {u.Describe()}");
-                    sb.AppendLine(s is not null
-                        ? $"[System] {p.SystemAutostart!.DisplayName}: {s.Describe()}"
-                        : "[System] Not supported on this OS");
-                    app.Invoke(() => info.Text = sb.ToString());
+                    var result = new List<string>
+                    {
+                        $"[User]   {p.UserAutostart.DisplayName}: {u.Describe()}",
+                        $"         {p.UserAutostart.Summary}",
+                        s is not null
+                            ? $"[System] {p.SystemAutostart!.DisplayName}: {s.Describe()}"
+                            : "[System] Not supported on this OS"
+                    };
+                    app.Invoke(() => SetLines(lines, result));
                 }
-                catch { /* ignore */ }
+                catch (Exception ex)
+                {
+                    app.Invoke(() => SetLines(lines, [ex.Message]));
+                }
             });
         }
 
-        root.Add(info);
+        btnRefresh.Accepting += (_, _) => Refresh();
+        root.Add(list, btnRefresh);
         Refresh();
         return new TgTabHandle(root, Refresh);
     }
@@ -278,21 +366,70 @@ internal static class TgViews
     public static TgTabHandle CreateSettingsTab(IApplication app, TgSharedState state)
     {
         var root = new View { Width = Dim.Fill(), Height = Dim.Fill() };
-        var items = new ObservableCollection<string>();
-        var list = new ListView { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(), Source = new ListWrapper<string>(items) };
+        var subTabs = new Tabs { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill() };
+
+        var generalItems = new ObservableCollection<string>();
+        var generalView = new View { Title = "General", Width = Dim.Fill(), Height = Dim.Fill() };
+        generalView.Add(CreateTextList(0, 0, Dim.Fill(), Dim.Fill(), generalItems));
+
+        var productItems = new ObservableCollection<string>();
+        var productsView = new View { Title = "Products", Width = Dim.Fill(), Height = Dim.Fill() };
+        productsView.Add(CreateTextList(0, 0, Dim.Fill(), Dim.Fill(), productItems));
+
+        var themeItems = new ObservableCollection<string>();
+        var themeView = new View { Title = "Theme & Paths", Width = Dim.Fill(), Height = Dim.Fill() };
+        themeView.Add(CreateTextList(0, 0, Dim.Fill(), Dim.Fill(), themeItems));
+
+        subTabs.Add(generalView, productsView, themeView);
+        subTabs.Value = generalView;
+
+        string? cachedConfigPath = null;
+        var resolvedPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         void Refresh()
         {
-            items.Clear();
             var cfg = state.Config;
-            items.Add($"Backoff Initial: {cfg.Backoff.InitialSeconds}s · Max: {cfg.Backoff.MaxSeconds}s");
-            items.Add($"Use Pseudo Console (PTY): {cfg.UsePseudoConsole}");
-            items.Add($"Theme Preset: {cfg.Theme.PresetName}");
+            cachedConfigPath ??= new ConfigStore().Path;
+
+            SetLines(generalItems,
+            [
+                $"Backoff Initial (s):     {cfg.Backoff.InitialSeconds}",
+                $"Backoff Max (s):         {cfg.Backoff.MaxSeconds}",
+                $"Backoff Multiplier:      {cfg.Backoff.Multiplier}",
+                $"Reset Healthy After (s): {cfg.Backoff.ResetAfterHealthySeconds}",
+                $"Max Restarts:            {cfg.Backoff.MaxRestarts}",
+                $"Graceful Stop Wait (s):  {cfg.GracefulStopSeconds}",
+                $"Health Check (s):        {cfg.HealthCheckSeconds}",
+                $"Log Tail Lines:          {cfg.LogTailLines}",
+                $"Log Max Size (MB):       {cfg.LogMaxSizeMb}",
+                $"Use Pseudo Console:      {(cfg.UsePseudoConsole ? "Yes" : "No")}"
+            ]);
+
+            var pLines = new List<string>();
             foreach (var prod in ProductHost.All)
-                items.Add($"{prod.DisplayName}: {prod.ResolveExecutable(cfg) ?? "(not found)"}");
+            {
+                if (!resolvedPaths.TryGetValue(prod.Id, out var resolved))
+                {
+                    resolved = prod.ResolveExecutable(cfg) ?? "(not found)";
+                    resolvedPaths[prod.Id] = resolved;
+                }
+                var settings = cfg.Products.ForProduct(prod.Id)!;
+                pLines.Add($"{prod.DisplayName} — Source:   {settings.EffectiveSource}");
+                pLines.Add($"{prod.DisplayName} — Path:     {settings.Path ?? "(auto)"}");
+                pLines.Add($"{prod.DisplayName} — Resolved: {resolved}");
+            }
+            pLines.Add($"Claude Track Environments: {(cfg.Products.Claude.TrackEnvironments ? "Yes" : "No")}");
+            SetLines(productItems, pLines);
+
+            SetLines(themeItems,
+            [
+                $"Theme Preset:  {cfg.Theme.PresetName}",
+                $"Config File:   {cachedConfigPath}",
+                $"Log Directory: {ConfigStore.LogDirectory}"
+            ]);
         }
 
-        root.Add(list);
+        root.Add(subTabs);
         Refresh();
         return new TgTabHandle(root, Refresh);
     }

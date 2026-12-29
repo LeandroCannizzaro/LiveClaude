@@ -1,11 +1,13 @@
 using System.Diagnostics;
 using LiveClaude.Abstractions;
 using LiveClaude.Cli.Cli;
+using LiveClaude.Cli.Cli.Commands;
 using LiveClaude.Cli.Tui.Views;
 using LiveClaude.Core.Ipc;
 using LiveClaude.Core.Model;
 using LiveClaude.Core.Products;
 using LiveClaude.Core.Supervision;
+using LiveClaude.Core.Updates;
 
 namespace LiveClaude.Cli.Tui;
 
@@ -53,6 +55,7 @@ public sealed class TuiContext
     public bool ToastIsError { get; private set; }
     public DateTimeOffset ToastUntil { get; private set; }
     public CliInstallProgress? ActiveInstall { get; set; }
+    public AvailableUpdate? AvailableUpdate { get; set; }
 
     public void ShowToast(string message, bool isError = false, int seconds = 4)
     {
@@ -136,6 +139,17 @@ public static class TuiApp
                 ctx.SelectedInstanceId = instanceId;
             activeTab = Math.Clamp(index, 0, views.Length - 1);
             views[activeTab].OnActivated(ctx);
+
+        _ = Task.Run(async () =>
+        {
+            var upd = await UpdateCommands.CheckAvailableAsync(TimeSpan.FromSeconds(5), ct);
+            if (upd is not null)
+            {
+                ctx.AvailableUpdate = upd;
+                ctx.ShowToast($"Update required: v{upd.Version.ToString(3)} available — press 'u' to update.", seconds: 8);
+                WakeUp();
+            }
+        }, CancellationToken.None);
         }
 
         async Task RunExternalInteractiveAsync(LaunchPlan plan)
@@ -186,6 +200,17 @@ public static class TuiApp
         };
 
         views[activeTab].OnActivated(ctx);
+
+        _ = Task.Run(async () =>
+        {
+            var upd = await UpdateCommands.CheckAvailableAsync(TimeSpan.FromSeconds(5), ct);
+            if (upd is not null)
+            {
+                ctx.AvailableUpdate = upd;
+                ctx.ShowToast($"Update required: v{upd.Version.ToString(3)} available — press 'u' to update.", seconds: 8);
+                WakeUp();
+            }
+        }, CancellationToken.None);
 
         EnterAlternateScreen();
         try
@@ -250,6 +275,27 @@ public static class TuiApp
                     {
                         await RefreshAsync();
                         ctx.ShowToast("Refreshed.");
+                        continue;
+                    }
+
+                    if (key.Key == ConsoleKey.U && key.Modifiers == 0 && ctx.AvailableUpdate is { } pendingUpdate)
+                    {
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                if (await UpdateCommands.InstallFromTuiAsync(pendingUpdate, msg => ctx.ShowToast(msg, seconds: 10), ct))
+                                {
+                                    await Task.Delay(600, ct);
+                                    running = false;
+                                    WakeUp();
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                ctx.ShowToast($"Update failed: {ex.Message}", isError: true, seconds: 8);
+                            }
+                        }, CancellationToken.None);
                         continue;
                     }
 
@@ -322,6 +368,12 @@ public static class TuiApp
             : "○ In-process";
         var connColor = ctx.IsRemote && ctx.Api.IsConnected ? t.Success : t.Warning;
         buf.WriteText(23, 0, connText, connColor, t.Surface);
+
+        if (ctx.AvailableUpdate is { } upd)
+        {
+            var updText = $"▲ Update v{upd.Version.ToString(3)} (u)";
+            buf.WriteText(46, 0, updText, t.Warning, t.Surface, bold: true);
+        }
 
         var rightInfo = $"{ctx.Status.Platform} · {ctx.Status.Instances.Count} session(s)";
         if (w > rightInfo.Length + 46)

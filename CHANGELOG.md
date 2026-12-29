@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.12] - 2026-12-29
+
+### Added
+
+- Self-update (`update [--check] [--yes]`) and startup update check/notification in both `LiveClaude.Cli` (TUI key `u`) and `LiveClaude.TgCli` (TUI key `F9`), sharing `LiveClaude.Core.Updates`.
+
+### Fixed
+
+- Replace deprecated `TextView` with `ListView` in `LiveClaude.TgCli` (`Dashboard`, `Sessions`, `Terminal`, `Logs`, `Hosting`) so panels render crisply instead of blank gray boxes.
+- Add `<`/`>` source switching in `LiveClaude.TgCli` `Logs` and restore `General`, `Products`, and `Theme & Paths` sub-tabs in `Settings`.
+
 ## [2.3.11] - 2026-12-29
 
 ### Fixed

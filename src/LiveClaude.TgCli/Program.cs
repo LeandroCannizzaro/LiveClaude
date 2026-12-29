@@ -53,10 +53,17 @@ public static class Program
 
         try
         {
+            if (!args.Json && command is not null and not "tui" and not "ui" and not "update" and not "help" and not "version")
+            {
+                if (UpdateCommands.GetCachedNoticeAndRefreshInBackground() is { } notice)
+                    CliOutput.Warn(notice);
+            }
+
             return command switch
             {
                 null or "tui" or "ui" => await TgTuiApp.RunAsync(args.InProcess, cts.Token),
                 "help" => PrintHelp(),
+                "update" => await UpdateCommands.RunAsync(args, cts.Token),
                 "ps" or "status" or "dashboard" or "list" => await InstanceCommands.ListAsync(args, cts.Token),
                 "start" or "stop" or "restart" => await InstanceCommands.ControlAsync(command, args, cts.Token),
                 "session" or "sessions" => await SessionCommands.RunAsync(args, cts.Token),
@@ -142,6 +149,9 @@ public static class Program
               --in-process   Run an in-process supervisor if no background service is running
               --yes, -y      Skip confirmation prompts
               --help, -h     Show this help
+
+            Commands:
+              update [--check] [--yes]   Check for or install a LiveClaude update
             """);
         return 0;
     }
