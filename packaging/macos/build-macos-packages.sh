@@ -59,6 +59,7 @@ chmod +x "$PUBLISH/LiveClaude" "$PUBLISH/LiveClaude.Service" "$PUBLISH/LiveClaud
 if [[ "$TFM" != "net8.0" ]]; then
   dotnet publish "$ROOT/src/LiveClaude.TgCli/LiveClaude.TgCli.csproj" \
     -c Release -r "$RID" -f "$TFM" --self-contained true \
+    -p:PublishSingleFile=true \
     -p:BaseTargetFramework="$TFM" \
     -p:Version="$VERSION" \
     -o "$PUBLISH"

@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.11] - 2026-12-29
+
+### Fixed
+
+- Publish `LiveClaude.TgCli` as a single-file executable (`PublishSingleFile=true`) so its `Terminal.Gui` 2.6.0 / `11.0.x` managed dependencies (`System.Diagnostics.DiagnosticSource`, etc.) are self-contained and never conflict with `LiveClaude.App` / `LiveClaude.Service` during MSI upgrades.
+
 ## [2.3.10] - 2026-12-28
 
 ### Fixed

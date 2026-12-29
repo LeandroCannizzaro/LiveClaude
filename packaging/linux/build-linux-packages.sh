@@ -48,6 +48,7 @@ dotnet publish "$ROOT/src/LiveClaude.Cli/LiveClaude.Cli.csproj" \
 
 dotnet publish "$ROOT/src/LiveClaude.TgCli/LiveClaude.TgCli.csproj" \
   -c Release -r "$RID" --self-contained true \
+  -p:PublishSingleFile=true \
   -p:Version="$VERSION" \
   -o "$PUBLISH"
 
