@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.13] - 2026-12-29
+
+### Fixed
+
+- Stage `LiveClaude.TgCli` single-file publish in an isolated temporary directory in `publish.ps1`, `build-linux-packages.sh`, and `build-macos-packages.sh` so `PublishSingleFile=true` no longer strips shared `.dll` files (such as `Microsoft.Extensions.Logging.Abstractions.dll`) required by `LiveClaude.App` and `LiveClaude.Service`.
+
 ## [2.3.12] - 2026-12-29
 
 ### Added

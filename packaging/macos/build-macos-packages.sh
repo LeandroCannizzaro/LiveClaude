@@ -57,13 +57,15 @@ chmod +x "$PUBLISH/LiveClaude" "$PUBLISH/LiveClaude.Service" "$PUBLISH/LiveClaud
 
 # Terminal.Gui 2.6.0 targets net10.0 only, so skip LiveClaude.TgCli on the legacy net8.0 Big Sur build.
 if [[ "$TFM" != "net8.0" ]]; then
+  TG_STAGE="$STAGE/tgcli"
   dotnet publish "$ROOT/src/LiveClaude.TgCli/LiveClaude.TgCli.csproj" \
     -c Release -r "$RID" -f "$TFM" --self-contained true \
     -p:PublishSingleFile=true \
     -p:BaseTargetFramework="$TFM" \
     -p:Version="$VERSION" \
-    -o "$PUBLISH"
+    -o "$TG_STAGE"
 
+  cp "$TG_STAGE/LiveClaude.TgCli" "$PUBLISH/LiveClaude.TgCli"
   chmod +x "$PUBLISH/LiveClaude.TgCli"
 fi
 

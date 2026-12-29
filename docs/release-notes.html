@@ -47,6 +47,14 @@
     <h1>Release Notes</h1>
     <p class="meta">Published releases of LiveClaude.</p>
 
+    <section id="v2.3.13" class="card">
+      <h2>v2.3.13</h2>
+      <div class="meta">Fix missing desktop/service DLLs caused by single-file TgCli staging</div>
+      <ul>
+        <li><strong>Packaging fix:</strong> isolated <code>LiveClaude.TgCli</code> single-file publishing to a temporary staging directory before copying the binary into the package folder, preventing <code>PublishSingleFile=true</code> from removing <code>Microsoft.Extensions.Logging.Abstractions.dll</code> and other shared assemblies needed by <code>LiveClaude.App</code>.</li>
+      </ul>
+    </section>
+
     <section id="v2.3.12" class="card">
       <h2>v2.3.12</h2>
       <div class="meta">CLI self-update &amp; LiveClaude.TgCli UI fixes</div>

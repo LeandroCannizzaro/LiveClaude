@@ -46,11 +46,13 @@ dotnet publish "$ROOT/src/LiveClaude.Cli/LiveClaude.Cli.csproj" \
   -p:Version="$VERSION" \
   -o "$PUBLISH"
 
+TG_STAGE="$STAGE/tgcli"
 dotnet publish "$ROOT/src/LiveClaude.TgCli/LiveClaude.TgCli.csproj" \
   -c Release -r "$RID" --self-contained true \
   -p:PublishSingleFile=true \
   -p:Version="$VERSION" \
-  -o "$PUBLISH"
+  -o "$TG_STAGE"
+cp "$TG_STAGE/LiveClaude.TgCli" "$PUBLISH/LiveClaude.TgCli"
 
 chmod +x "$PUBLISH/LiveClaude" "$PUBLISH/LiveClaude.Service" "$PUBLISH/LiveClaude.Cli" "$PUBLISH/LiveClaude.TgCli"
 

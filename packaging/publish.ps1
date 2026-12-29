@@ -31,8 +31,11 @@ if ($LASTEXITCODE) { throw 'LiveClaude.Service publish failed' }
 dotnet publish (Join-Path $root 'src\LiveClaude.Cli\LiveClaude.Cli.csproj') @common -o $app
 if ($LASTEXITCODE) { throw 'LiveClaude.Cli publish failed' }
 
-dotnet publish (Join-Path $root 'src\LiveClaude.TgCli\LiveClaude.TgCli.csproj') @common -p:PublishSingleFile=true -o $app
+$tg = Join-Path $Output 'tgcli'
+dotnet publish (Join-Path $root 'src\LiveClaude.TgCli\LiveClaude.TgCli.csproj') @common -p:PublishSingleFile=true -o $tg
 if ($LASTEXITCODE) { throw 'LiveClaude.TgCli publish failed' }
+Copy-Item (Join-Path $tg 'LiveClaude.TgCli.exe') $app -Force
+Remove-Item $tg -Recurse -Force
 
 Get-ChildItem $app -Recurse -Filter *.pdb | Remove-Item -Force
 
