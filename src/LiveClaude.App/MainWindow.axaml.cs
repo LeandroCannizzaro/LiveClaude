@@ -7,18 +7,31 @@ namespace LiveClaude.App;
 
 public partial class MainWindow : Window
 {
-    public MainWindow()
+    public MainWindow() : this(deferConnect: false)
+    {
+    }
+
+    public MainWindow(bool deferConnect)
     {
         InitializeComponent();
         Current = this;
         Shell = new ShellViewModel();
         DataContext = Shell;
 
-        Opened += async (_, _) =>
+        if (!deferConnect)
         {
-            await Shell.ConnectAsync();
-            HandleStartupArguments();
-        };
+            Opened += async (_, _) =>
+            {
+                await Shell.ConnectAsync();
+                HandleStartupArguments();
+            };
+        }
+    }
+
+    public async Task InitializeForStartupAsync(Action<string, double?>? onProgress = null)
+    {
+        await Shell.ConnectAsync(onProgress: onProgress);
+        HandleStartupArguments();
     }
 
     public static MainWindow? Current { get; private set; }

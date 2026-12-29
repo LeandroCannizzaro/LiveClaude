@@ -12,10 +12,37 @@ public partial class AboutWindow : Window
     private const string ProductPageUrl = "https://leandrocannizzaro.github.io/LiveClaude/";
     private const string ReleaseNotesUrl = "https://leandrocannizzaro.github.io/LiveClaude/release-notes.html";
 
-    public AboutWindow()
+    public AboutWindow() : this(startupSplash: false)
+    {
+    }
+
+    public AboutWindow(bool startupSplash)
     {
         InitializeComponent();
         VersionText.Text = $"version {AppInfo.Version} · {Abstractions.PlatformLoader.Current.DisplayName}";
+
+        if (startupSplash)
+        {
+            Title = "Starting LiveClaude…";
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            ShowInTaskbar = true;
+            ButtonsPanel.IsVisible = false;
+            StartupPanel.IsVisible = true;
+        }
+    }
+
+    public void UpdateStartupProgress(string message, double? percent = null)
+    {
+        StartupStatusText.Text = message;
+        if (percent is { } p)
+        {
+            StartupProgressBar.IsIndeterminate = false;
+            StartupProgressBar.Value = Math.Clamp(p, 0, 100);
+        }
+        else
+        {
+            StartupProgressBar.IsIndeterminate = true;
+        }
     }
 
     private void OnOpenRepository(object? sender, RoutedEventArgs e) => ShellViewModel.OpenUrl(RepositoryUrl);

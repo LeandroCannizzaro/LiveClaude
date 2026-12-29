@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.14] - 2026-12-29
+
+### Added
+
+- Startup splash screen using the About window (without action buttons, with a live initialization progress bar) while connecting to the supervisor and loading sessions/hosting state before showing the main window.
+
+### Fixed
+
+- Center-align text inside desktop `Button` controls (`Dark.axaml`).
+
 ## [2.3.13] - 2026-12-29
 
 ### Fixed

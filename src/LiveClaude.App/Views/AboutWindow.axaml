@@ -42,13 +42,18 @@
         </StackPanel>
       </Border>
 
-      <WrapPanel Margin="0,18,0,0">
+      <WrapPanel Name="ButtonsPanel" Margin="0,18,0,0">
         <Button Content="User Manual" Click="OnOpenProductPage" />
         <Button Content="Release Notes" Click="OnOpenReleaseNotes" />
         <Button Content="Repository" Click="OnOpenRepository" />
         <Button Content="License" Click="OnOpenLicense" />
         <Button Content="Close" Classes="primary" Click="OnClose" Margin="0" />
       </WrapPanel>
+
+      <StackPanel Name="StartupPanel" Margin="0,18,0,0" IsVisible="False">
+        <TextBlock Name="StartupStatusText" Classes="mono" Text="Starting LiveClaude…" />
+        <ProgressBar Name="StartupProgressBar" Minimum="0" Maximum="100" Value="0" Height="6" Margin="0,8,0,0" />
+      </StackPanel>
     </StackPanel>
   </Border>
 </Window>

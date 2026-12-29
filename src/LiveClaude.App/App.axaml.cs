@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
+using LiveClaude.App.Views;
 
 namespace LiveClaude.App;
 
@@ -13,10 +15,29 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            // The supervisor keeps running in the app's process when it was started with --supervise,
-            // but in desktop mode closing the window really is the end of the application.
-            desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
-            desktop.MainWindow = new MainWindow();
+            // Show the About window (without buttons, with a startup progress bar) immediately
+            // so the user gets instant visual feedback while supervisor connection & sessions load.
+            desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var splash = new AboutWindow(startupSplash: true);
+            splash.Show();
+
+            Dispatcher.UIThread.Post(async () =>
+            {
+                var mainWindow = new MainWindow(deferConnect: true);
+                try
+                {
+                    await mainWindow.InitializeForStartupAsync((msg, pct) => splash.UpdateStartupProgress(msg, pct));
+                }
+                catch (Exception ex)
+                {
+                    Program.Log(ex);
+                }
+
+                desktop.MainWindow = mainWindow;
+                desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+                mainWindow.Show();
+                splash.Close();
+            });
         }
 
         base.OnFrameworkInitializationCompleted();

@@ -438,7 +438,7 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
     #endregion
 
     /// <summary>Connects to a running supervisor, falling back to an in-process one.</summary>
-    public async Task ConnectAsync(bool force = false)
+    public async Task ConnectAsync(bool force = false, Action<string, double?>? onProgress = null)
     {
         if (_api is not null && force)
         {
@@ -456,6 +456,7 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
             return;
 
         ConfigStore.EnsureDirectories();
+        onProgress?.Invoke("Connecting to supervisor…", 15);
 
         var client = new IpcSupervisorClient();
         if (await client.TryConnectAsync(TimeSpan.FromSeconds(2)))
@@ -466,6 +467,7 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
         else
         {
             await client.DisposeAsync();
+            onProgress?.Invoke("Starting local supervisor…", 35);
 
             _localSupervisor = new Supervisor(new ConfigStore(), host: "in-process (app)");
             await _localSupervisor.StartAsync();
@@ -491,8 +493,11 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
         });
 
         IsConnected = true;
+        onProgress?.Invoke("Loading sessions and status…", 65);
         await RefreshAsync();
+        onProgress?.Invoke("Checking autostart host…", 85);
         await Hosting.RefreshAsync();
+        onProgress?.Invoke("Ready", 100);
 
         _ = CheckForUpdatesAsync(userInitiated: false);
     }
