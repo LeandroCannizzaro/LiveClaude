@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.15] - 2026-12-29
+
+### Fixed
+
+- Replace read-only `Sessions` and `Settings` lists in `LiveClaude.TgCli` with interactive `Terminal.Gui` widgets (`TextField`, `CheckBox`, `OptionSelector`, `Dialog` + `ListView`, and `New` / `Save` / `Revert` / `Delete` actions).
+
 ## [2.3.14] - 2026-12-29
 
 ### Added

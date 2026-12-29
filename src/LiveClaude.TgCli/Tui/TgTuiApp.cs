@@ -56,12 +56,12 @@ public static class TgTuiApp
 
         var state = new TgSharedState(conn.Api, conn.IsRemote, status, config);
         var dashboard = TgViews.CreateDashboardTab(app, state);
-        var sessions = TgViews.CreateSessionsTab(app, state);
+        var sessions = TgEditableViews.CreateSessionsTab(app, state);
         var terminal = TgViews.CreateTerminalTab(app, state);
         var logs = TgViews.CreateLogsTab(app, state);
         var envs = TgViews.CreateEnvironmentsTab(app, state);
         var hosting = TgViews.CreateHostingTab(app, state);
-        var settings = TgViews.CreateSettingsTab(app, state);
+        var settings = TgEditableViews.CreateSettingsTab(app, state);
 
         dashboard.Root.Title = "Dashboard";
         sessions.Root.Title = "Sessions";

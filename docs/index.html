@@ -564,7 +564,7 @@
       <p>For day-to-day terminal control, two full-featured CLI/TUI executables are bundled across Windows, Linux, and macOS:</p>
       <ul>
         <li><strong><code>LiveClaude.Cli</code> (<code>liveclaude-cli</code> on Linux):</strong> zero-dependency CLI and ultra-fast event-driven TUI (with automatic Windows Virtual Terminal setup for <code>conhost.exe</code>, synchronized output, and cached views). Checks for LiveClaude updates on startup and lets you update with <code>u</code> in the TUI.</li>
-        <li><strong><code>LiveClaude.TgCli</code> (<code>liveclaude-tgcli</code> on Linux):</strong> parallel CLI and interactive TUI built on <code>Terminal.Gui</code> v2 with native mouse support, scrollable lists, sub-tabs, startup update checks (<code>F9</code> to update), and startup diagnostics in <code>tgcli.log</code>.</li>
+        <li><strong><code>LiveClaude.TgCli</code> (<code>liveclaude-tgcli</code> on Linux):</strong> parallel CLI and interactive TUI built on <code>Terminal.Gui</code> v2 with native mouse support, editable <code>Sessions</code> and <code>Settings</code> forms (<code>TextField</code>, <code>CheckBox</code>, <code>OptionSelector</code>), scrollable lists, sub-tabs, startup update checks (<code>F9</code> to update), and startup diagnostics in <code>tgcli.log</code>.</li>
       </ul>
       <p>Launching either executable with no arguments (or <code>tui</code>) opens its interactive 7-tab TUI. Both also support the same non-interactive CLI subcommands (with <code>--json</code> and <code>--in-process</code>):</p>
       <table class="ref">
