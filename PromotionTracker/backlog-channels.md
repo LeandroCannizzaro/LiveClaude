@@ -8,7 +8,7 @@ Canonical links to include in every post:
 | # | Channel | URL | Angle / Format | Status |
 |---|---------|-----|----------------|--------|
 | 1 | Daily.dev | https://daily.dev/posts/dhayv8n8x | Submit the Dev.to technical article | Published (2026-12-30) |
-| 2 | Medium / Substack | https://medium.com/p/a0a010450e9c/edit | Republish the Dev.to technical article with canonical URL set to Dev.to | Draft ready (manual Publish — Cloudflare 403) |
+| 2 | Medium / Substack | https://medium.com/p/a0a010450e9c | Republish the Dev.to technical article with canonical URL set to Dev.to | Published on Medium (2026-12-30) |
 | 3 | Threads | https://www.threads.com/@leandrocannizzaro/post/Dhk27VjpRvV | Short launch card + Manual link | Published (2026-12-30) |
 | 4 | SourceForge | https://sourceforge.net/projects/liveclaude/ | Open-source MIT project listing (C#, Win/Linux/macOS) | Published (2026-12-30) |
 | 5 | Uneed / Microlaunch | https://www.uneed.best / https://microlaunch.net | Indie / open-source dev tool launch submission | Planned |
