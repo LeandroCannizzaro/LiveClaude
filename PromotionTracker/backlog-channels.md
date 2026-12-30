@@ -10,7 +10,7 @@ Canonical links to include in every post:
 | 1 | Daily.dev | https://daily.dev/posts/dhayv8n8x | Submit the Dev.to technical article | Published (2026-12-30) |
 | 2 | Medium / Substack | https://medium.com/p/a0a010450e9c/edit | Republish the Dev.to technical article with canonical URL set to Dev.to | Draft ready (manual Publish — Cloudflare 403) |
 | 3 | Threads | https://www.threads.com/@leandrocannizzaro/post/Dhk27VjpRvV | Short launch card + Manual link | Published (2026-12-30) |
-| 4 | SourceForge | https://sourceforge.net | Open-source MIT project listing | Blocked (phone verification required) |
+| 4 | SourceForge | https://sourceforge.net/projects/liveclaude/ | Open-source MIT project listing (C#, Win/Linux/macOS) | Published (2026-12-30) |
 | 5 | Uneed / Microlaunch | https://www.uneed.best / https://microlaunch.net | Indie / open-source dev tool launch submission | Planned |
 | 6 | DevHunt | https://devhunt.org/tool/liveclaude | Developer-focused launch page for LiveClaude | Submitted (2026-12-30) |
 | 7 | Reddit `r/selfhosted` & `r/homelab` | https://www.reddit.com/r/selfhosted/ / https://www.reddit.com/r/homelab/ | Angle: always-on home server / mini-PC hosting Claude Code Remote Control & Cursor My Machines without keeping terminal windows open | Planned |

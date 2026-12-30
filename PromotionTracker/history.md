@@ -307,7 +307,7 @@ Summary row **#17** added.
 - **Daily.dev (new channel):** https://daily.dev/posts/dhayv8n8x
 - **Threads (new channel):** https://www.threads.com/@leandrocannizzaro/post/Dhk27VjpRvV
 - **DevHunt (new channel):** https://devhunt.org/tool/liveclaude
+- **SourceForge (new channel):** https://sourceforge.net/projects/liveclaude/
 - **Pending manual step / Skipped:**
   - **Medium:** draft imported with Canonical URL set to Dev.to (`https://medium.com/p/a0a010450e9c/edit`); automated Publish blocked by Cloudflare 403 — ready for manual 1-click Publish.
-  - **SourceForge:** blocked by Phone Verification Required on project registration (`https://sourceforge.net/p/register`).
   - **Reddit `r/commandline`:** intentionally skipped — Rule 6 explicitly bans generative AI / LLM-related projects.
