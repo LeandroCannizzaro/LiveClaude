@@ -34,12 +34,17 @@ internal static class TgViews
 
     public static TgTabHandle CreateDashboardTab(IApplication app, TgSharedState state)
     {
-        var root = new View { Width = Dim.Fill(), Height = Dim.Fill() };
+        var root = new View { Width = Dim.Fill(), Height = Dim.Fill(), CanFocus = true };
         var items = new ObservableCollection<string>();
         var detailLines = new ObservableCollection<string>();
 
-        var list = CreateTextList(0, 0, Dim.Percent(45), Dim.Fill(2), items);
-        var details = CreateTextList(Pos.Right(list) + 1, 0, Dim.Fill(), Dim.Fill(2), detailLines);
+        var leftFrame = new FrameView { Title = "Instances", X = 0, Y = 0, Width = Dim.Percent(42), Height = Dim.Fill(2), CanFocus = true };
+        var list = CreateTextList(0, 0, Dim.Fill(), Dim.Fill(), items);
+        leftFrame.Add(list);
+
+        var rightFrame = new FrameView { Title = "Instance Details", X = Pos.Right(leftFrame) + 1, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(2), CanFocus = true };
+        var details = CreateTextList(0, 0, Dim.Fill(), Dim.Fill(), detailLines);
+        rightFrame.Add(details);
 
         var btnStart = new Button { X = 1, Y = Pos.AnchorEnd(1), Text = "Start" };
         var btnStop = new Button { X = Pos.Right(btnStart) + 2, Y = Pos.AnchorEnd(1), Text = "Stop" };
@@ -95,7 +100,7 @@ internal static class TgViews
         btnStop.Accepting += (_, _) => _ = ControlAsync(id => state.Api.StopInstanceAsync(id));
         btnRestart.Accepting += (_, _) => _ = ControlAsync(id => state.Api.RestartInstanceAsync(id));
 
-        root.Add(list, details, btnStart, btnStop, btnRestart);
+        root.Add(leftFrame, rightFrame, btnStart, btnStop, btnRestart);
         Refresh();
         return new TgTabHandle(root, Refresh);
     }
@@ -186,7 +191,7 @@ internal static class TgViews
 
     public static TgTerminalHandle CreateTerminalTab(IApplication app, TgSharedState state)
     {
-        var root = new View { Width = Dim.Fill(), Height = Dim.Fill() };
+        var root = new View { Width = Dim.Fill(), Height = Dim.Fill(), CanFocus = true };
         var lines = new ObservableCollection<string>();
         var output = CreateTextList(0, 0, Dim.Fill(), Dim.Fill(2), lines);
         var input = new TextField { X = 0, Y = Pos.AnchorEnd(1), Width = Dim.Fill(12) };
@@ -221,7 +226,7 @@ internal static class TgViews
 
     public static TgTabHandle CreateLogsTab(IApplication app, TgSharedState state)
     {
-        var root = new View { Width = Dim.Fill(), Height = Dim.Fill() };
+        var root = new View { Width = Dim.Fill(), Height = Dim.Fill(), CanFocus = true };
         var lblSource = new Label { X = 0, Y = 0, Width = 28, Text = "Source: supervisor.log" };
         var btnPrev = new Button { X = Pos.Right(lblSource) + 1, Y = 0, Text = "<" };
         var btnNext = new Button { X = Pos.Right(btnPrev) + 1, Y = 0, Text = ">" };
@@ -295,7 +300,7 @@ internal static class TgViews
 
     public static TgTabHandle CreateEnvironmentsTab(IApplication app, TgSharedState state)
     {
-        var root = new View { Width = Dim.Fill(), Height = Dim.Fill() };
+        var root = new View { Width = Dim.Fill(), Height = Dim.Fill(), CanFocus = true };
         var items = new ObservableCollection<string>();
         var list = CreateTextList(0, 0, Dim.Fill(), Dim.Fill(2), items);
         var btnLoad = new Button { X = 1, Y = Pos.AnchorEnd(1), Text = "Load Environments" };
@@ -326,7 +331,7 @@ internal static class TgViews
 
     public static TgTabHandle CreateHostingTab(IApplication app, TgSharedState state)
     {
-        var root = new View { Width = Dim.Fill(), Height = Dim.Fill() };
+        var root = new View { Width = Dim.Fill(), Height = Dim.Fill(), CanFocus = true };
         var lines = new ObservableCollection<string>(["Checking autostart host status..."]);
         var list = CreateTextList(0, 0, Dim.Fill(), Dim.Fill(2), lines);
         var btnRefresh = new Button { X = 1, Y = Pos.AnchorEnd(1), Text = "Refresh" };

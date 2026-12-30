@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.16] - 2026-12-30
+
+### Fixed
+
+- Enable `CanFocus = true` on `FrameView` and panel containers in `LiveClaude.TgCli` so `Name`, `Directory`, and all other `TextField` inputs receive focus and can be edited via mouse or `Tab`.
+- Add high-contrast live `TgTheme` schemes (`Default Dark`, `Default Light`, `Nord`) with legible `Highlight` (mouse hover), `Focus`, and `Editable` colors so `CheckBox` and `OptionSelector` stay visible on hover and theme switching applies immediately.
+- Add Antigravity and Cursor product-specific option panels and framed layout (`FrameView`) in `LiveClaude.TgCli`.
+
 ## [2.3.15] - 2026-12-29
 
 ### Fixed

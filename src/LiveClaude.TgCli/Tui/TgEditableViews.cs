@@ -13,33 +13,60 @@ namespace LiveClaude.TgCli.Tui;
 
 /// <summary>
 /// Interactive editable forms for Sessions and Settings using native Terminal.Gui v2 widgets
-/// (TextField, CheckBox, OptionSelector, Dialog + ListView, Button).
+/// (TextField, CheckBox, OptionSelector, Dialog + ListView, Button). Every container explicitly
+/// sets CanFocus = true so child controls can always receive mouse and keyboard focus.
 /// </summary>
 internal static class TgEditableViews
 {
     public static TgTabHandle CreateSessionsTab(IApplication app, TgSharedState state)
     {
-        var root = new View { Width = Dim.Fill(), Height = Dim.Fill() };
+        var root = new View { Width = Dim.Fill(), Height = Dim.Fill(), CanFocus = true };
+
+        var leftFrame = new FrameView
+        {
+            Title = "Sessions",
+            X = 0,
+            Y = 0,
+            Width = Dim.Percent(28),
+            Height = Dim.Fill(2),
+            CanFocus = true
+        };
+
         var items = new ObservableCollection<string>();
         var list = new ListView
         {
             X = 0,
             Y = 0,
-            Width = Dim.Percent(28),
-            Height = Dim.Fill(2),
+            Width = Dim.Fill(),
+            Height = Dim.Fill(),
             Source = new ListWrapper<string>(items)
         };
+        leftFrame.Add(list);
 
         var btnNew = new Button { X = 1, Y = Pos.AnchorEnd(1), Text = "New" };
-        var btnDelete = new Button { X = Pos.Right(btnNew) + 1, Y = Pos.AnchorEnd(1), Text = "Delete" };
+        var btnDelete = new Button { X = Pos.Right(btnNew) + 2, Y = Pos.AnchorEnd(1), Text = "Delete" };
 
-        var form = new View
+        var form = new FrameView
         {
-            X = Pos.Right(list) + 1,
+            Title = "Session Editor",
+            X = Pos.Right(leftFrame) + 1,
             Y = 0,
             Width = Dim.Fill(),
-            Height = Dim.Fill(2)
+            Height = Dim.Fill(6),
+            CanFocus = true
         };
+
+        var previewFrame = new FrameView
+        {
+            Title = "Command Preview",
+            X = Pos.Right(leftFrame) + 1,
+            Y = Pos.Bottom(form),
+            Width = Dim.Fill(),
+            Height = 4,
+            CanFocus = false
+        };
+        var lblPreview = new Label { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(), Text = "" };
+        previewFrame.Add(lblPreview);
 
         var suppressEvents = false;
         SessionConfig draft = new();
@@ -65,8 +92,8 @@ internal static class TgEditableViews
         var chkEnabled = new CheckBox { X = 0, Y = 3, Text = "Enabled" };
         var chkAutoStart = new CheckBox { X = 18, Y = 3, Text = "Start with supervisor" };
 
-        // Claude-specific panel
-        var claudePanel = new View { X = 0, Y = 4, Width = Dim.Fill(), Height = 6 };
+        // --- Claude-specific panel ---
+        var claudePanel = new View { X = 0, Y = 5, Width = Dim.Fill(), Height = 6, CanFocus = true };
         var spawnValues = Enum.GetValues<SpawnMode>();
         var lblSpawn = new Label { X = 0, Y = 0, Width = 18, Text = "Spawn Mode:" };
         var selSpawn = new OptionSelector
@@ -97,23 +124,54 @@ internal static class TgEditableViews
 
         claudePanel.Add(lblSpawn, selSpawn, lblPerm, btnPerm, lblCap, txtCap, chkPreCreate, chkContinue, chkSandbox, chkVerbose, lblModel, txtModel, lblSessionId, txtSessionId);
 
-        // Codex-specific panel
-        var codexPanel = new View { X = 0, Y = 4, Width = Dim.Fill(), Height = 3, Visible = false };
+        // --- Antigravity-specific panel ---
+        var agPanel = new View { X = 0, Y = 5, Width = Dim.Fill(), Height = 6, CanFocus = true, Visible = false };
+        var lblAgMode = new Label { X = 0, Y = 0, Width = 18, Text = "Mode:" };
+        var txtAgMode = new TextField { X = 18, Y = 0, Width = 22 };
+        var lblAgEffort = new Label { X = 42, Y = 0, Width = 9, Text = "Effort:" };
+        var txtAgEffort = new TextField { X = 51, Y = 0, Width = 14 };
+
+        var lblAgModel = new Label { X = 0, Y = 1, Width = 18, Text = "Model:" };
+        var txtAgModel = new TextField { X = 18, Y = 1, Width = Dim.Fill(1) };
+
+        var lblAgProject = new Label { X = 0, Y = 2, Width = 18, Text = "Project:" };
+        var txtAgProject = new TextField { X = 18, Y = 2, Width = Dim.Fill(1) };
+
+        var lblAgConv = new Label { X = 0, Y = 3, Width = 18, Text = "Conversation Id:" };
+        var txtAgConv = new TextField { X = 18, Y = 3, Width = Dim.Fill(1) };
+
+        var chkAgContinue = new CheckBox { X = 0, Y = 4, Text = "Continue previous" };
+        var chkAgSandbox = new CheckBox { X = 22, Y = 4, Text = "Sandbox" };
+        var chkAgSkipPerm = new CheckBox { X = 36, Y = 4, Text = "Skip permissions" };
+
+        agPanel.Add(lblAgMode, txtAgMode, lblAgEffort, txtAgEffort, lblAgModel, txtAgModel, lblAgProject, txtAgProject, lblAgConv, txtAgConv, chkAgContinue, chkAgSandbox, chkAgSkipPerm);
+
+        // --- Cursor-specific panel ---
+        var cursorPanel = new View { X = 0, Y = 5, Width = Dim.Fill(), Height = 4, CanFocus = true, Visible = false };
+        var chkCurVerbose = new CheckBox { X = 0, Y = 0, Text = "Verbose" };
+        var chkCurDebug = new CheckBox { X = 14, Y = 0, Text = "Debug" };
+        var chkCurLogin = new CheckBox { X = 26, Y = 0, Text = "Run Login in Terminal" };
+        var lblCurKey = new Label { X = 0, Y = 1, Width = 18, Text = "API Key Path:" };
+        var txtCurKey = new TextField { X = 18, Y = 1, Width = Dim.Fill(1) };
+        var lblCurTok = new Label { X = 0, Y = 2, Width = 18, Text = "Auth Token File:" };
+        var txtCurTok = new TextField { X = 18, Y = 2, Width = Dim.Fill(1) };
+        cursorPanel.Add(chkCurVerbose, chkCurDebug, chkCurLogin, lblCurKey, txtCurKey, lblCurTok, txtCurTok);
+
+        // --- Codex-specific panel ---
+        var codexPanel = new View { X = 0, Y = 5, Width = Dim.Fill(), Height = 3, CanFocus = true, Visible = false };
         var chkCodexRc = new CheckBox { X = 0, Y = 0, Text = "Codex Remote Control" };
         var lblCodexPort = new Label { X = 0, Y = 1, Width = 18, Text = "Listen Port:" };
         var txtCodexPort = new TextField { X = 18, Y = 1, Width = 10 };
         var chkCodexWt = new CheckBox { X = 0, Y = 2, Text = "Use Local Git Worktree" };
         codexPanel.Add(chkCodexRc, lblCodexPort, txtCodexPort, chkCodexWt);
 
-        var lblExtra = new Label { X = 0, Y = 10, Width = 18, Text = "Extra Args:" };
-        var txtExtra = new TextField { X = 18, Y = 10, Width = Dim.Fill(1) };
+        var lblExtra = new Label { X = 0, Y = 12, Width = 18, Text = "Extra Args:" };
+        var txtExtra = new TextField { X = 18, Y = 12, Width = Dim.Fill(1) };
 
-        var lblPreviewTitle = new Label { X = 0, Y = 12, Width = Dim.Fill(), Text = "Command Preview:" };
-        var lblPreview = new Label { X = 0, Y = 13, Width = Dim.Fill(), Height = 2, Text = "" };
+        form.Add(lblName, txtName, lblDir, txtDir, lblProduct, selProduct, chkEnabled, chkAutoStart,
+                 claudePanel, agPanel, cursorPanel, codexPanel, lblExtra, txtExtra);
 
-        form.Add(lblName, txtName, lblDir, txtDir, lblProduct, selProduct, chkEnabled, chkAutoStart, claudePanel, codexPanel, lblExtra, txtExtra, lblPreviewTitle, lblPreview);
-
-        var btnSave = new Button { X = Pos.Right(list) + 1, Y = Pos.AnchorEnd(1), Text = "Save" };
+        var btnSave = new Button { X = Pos.Right(leftFrame) + 1, Y = Pos.AnchorEnd(1), Text = "Save" };
         var btnRevert = new Button { X = Pos.Right(btnSave) + 2, Y = Pos.AnchorEnd(1), Text = "Revert" };
 
         void UpdatePreview()
@@ -134,10 +192,10 @@ internal static class TgEditableViews
 
         void UpdateProductPanels()
         {
-            var isClaude = string.Equals(draft.ProductId, ProductIds.Claude, StringComparison.OrdinalIgnoreCase);
-            var isCodex = string.Equals(draft.ProductId, ProductIds.Codex, StringComparison.OrdinalIgnoreCase);
-            claudePanel.Visible = isClaude;
-            codexPanel.Visible = isCodex;
+            claudePanel.Visible = string.Equals(draft.ProductId, ProductIds.Claude, StringComparison.OrdinalIgnoreCase);
+            agPanel.Visible = string.Equals(draft.ProductId, ProductIds.Antigravity, StringComparison.OrdinalIgnoreCase);
+            cursorPanel.Visible = string.Equals(draft.ProductId, ProductIds.Cursor, StringComparison.OrdinalIgnoreCase);
+            codexPanel.Visible = string.Equals(draft.ProductId, ProductIds.Codex, StringComparison.OrdinalIgnoreCase);
         }
 
         void LoadDraft(SessionConfig source)
@@ -146,6 +204,7 @@ internal static class TgEditableViews
             try
             {
                 draft = source.Clone();
+                form.Title = string.IsNullOrWhiteSpace(draft.Name) ? "New Session" : $"Edit: {draft.Name}";
                 txtName.Text = draft.Name;
                 txtDir.Text = draft.Directory;
                 var pIdx = Array.FindIndex(productIds, id => string.Equals(id, draft.ProductId, StringComparison.OrdinalIgnoreCase));
@@ -154,6 +213,7 @@ internal static class TgEditableViews
                 chkEnabled.Value = draft.Enabled ? CheckState.Checked : CheckState.UnChecked;
                 chkAutoStart.Value = draft.AutoStart ? CheckState.Checked : CheckState.UnChecked;
 
+                // Claude
                 selSpawn.Value = Math.Max(0, Array.IndexOf(spawnValues, draft.Spawn));
                 btnPerm.Text = draft.PermissionMode.ToString();
                 txtCap.Text = draft.Capacity.ToString(CultureInfo.InvariantCulture);
@@ -164,6 +224,24 @@ internal static class TgEditableViews
                 txtModel.Text = draft.Model ?? "";
                 txtSessionId.Text = draft.SessionId ?? "";
 
+                // Antigravity
+                txtAgMode.Text = draft.Antigravity.Mode ?? "";
+                txtAgEffort.Text = draft.Antigravity.Effort ?? "";
+                txtAgModel.Text = draft.Antigravity.Model ?? "";
+                txtAgProject.Text = draft.Antigravity.Project ?? "";
+                txtAgConv.Text = draft.Antigravity.ConversationId ?? "";
+                chkAgContinue.Value = draft.Antigravity.ContinuePrevious ? CheckState.Checked : CheckState.UnChecked;
+                chkAgSandbox.Value = draft.Antigravity.Sandbox ? CheckState.Checked : CheckState.UnChecked;
+                chkAgSkipPerm.Value = draft.Antigravity.DangerouslySkipPermissions ? CheckState.Checked : CheckState.UnChecked;
+
+                // Cursor
+                chkCurVerbose.Value = draft.Cursor.Verbose ? CheckState.Checked : CheckState.UnChecked;
+                chkCurDebug.Value = draft.Cursor.Debug ? CheckState.Checked : CheckState.UnChecked;
+                chkCurLogin.Value = draft.Cursor.RunLoginInTerminal ? CheckState.Checked : CheckState.UnChecked;
+                txtCurKey.Text = draft.Cursor.ApiKeyPath ?? "";
+                txtCurTok.Text = draft.Cursor.AuthTokenFile ?? "";
+
+                // Codex
                 chkCodexRc.Value = draft.Codex.UseNativeRemoteControl ? CheckState.Checked : CheckState.UnChecked;
                 txtCodexPort.Text = draft.Codex.Port.ToString(CultureInfo.InvariantCulture);
                 chkCodexWt.Value = draft.Codex.UseLocalWorktree ? CheckState.Checked : CheckState.UnChecked;
@@ -198,6 +276,7 @@ internal static class TgEditableViews
         chkEnabled.ValueChanged += (_, e) => SyncAndPreview(() => draft.Enabled = e.NewValue == CheckState.Checked);
         chkAutoStart.ValueChanged += (_, e) => SyncAndPreview(() => draft.AutoStart = e.NewValue == CheckState.Checked);
 
+        // Claude events
         selSpawn.ValueChanged += (_, e) => SyncAndPreview(() =>
         {
             if (e.NewValue is { } idx && idx >= 0 && idx < spawnValues.Length)
@@ -213,25 +292,36 @@ internal static class TgEditableViews
                 UpdatePreview();
             }
         };
-        txtCap.TextChanged += (_, _) => SyncAndPreview(() =>
-        {
-            if (int.TryParse(txtCap.Text, out var n))
-                draft.Capacity = Math.Clamp(n, 1, 32);
-        });
+        txtCap.TextChanged += (_, _) => SyncAndPreview(() => { if (int.TryParse(txtCap.Text, out var n)) draft.Capacity = Math.Clamp(n, 1, 32); });
         chkPreCreate.ValueChanged += (_, e) => SyncAndPreview(() => draft.CreateSessionInDir = e.NewValue == CheckState.Checked);
         chkContinue.ValueChanged += (_, e) => SyncAndPreview(() => draft.ContinuePrevious = e.NewValue == CheckState.Checked);
         chkSandbox.ValueChanged += (_, e) => SyncAndPreview(() => draft.Sandbox = e.NewValue == CheckState.Checked);
         chkVerbose.ValueChanged += (_, e) => SyncAndPreview(() => draft.Verbose = e.NewValue == CheckState.Checked);
-        txtModel.TextChanged += (_, _) => SyncAndPreview(() => draft.Model = string.IsNullOrWhiteSpace(txtModel.Text) ? null : txtModel.Text.Trim());
-        txtSessionId.TextChanged += (_, _) => SyncAndPreview(() => draft.SessionId = string.IsNullOrWhiteSpace(txtSessionId.Text) ? null : txtSessionId.Text.Trim());
+        txtModel.TextChanged += (_, _) => SyncAndPreview(() => draft.Model = NullIfBlank(txtModel.Text));
+        txtSessionId.TextChanged += (_, _) => SyncAndPreview(() => draft.SessionId = NullIfBlank(txtSessionId.Text));
 
+        // Antigravity events
+        txtAgMode.TextChanged += (_, _) => SyncAndPreview(() => draft.Antigravity.Mode = NullIfBlank(txtAgMode.Text));
+        txtAgEffort.TextChanged += (_, _) => SyncAndPreview(() => draft.Antigravity.Effort = NullIfBlank(txtAgEffort.Text));
+        txtAgModel.TextChanged += (_, _) => SyncAndPreview(() => draft.Antigravity.Model = NullIfBlank(txtAgModel.Text));
+        txtAgProject.TextChanged += (_, _) => SyncAndPreview(() => draft.Antigravity.Project = NullIfBlank(txtAgProject.Text));
+        txtAgConv.TextChanged += (_, _) => SyncAndPreview(() => draft.Antigravity.ConversationId = NullIfBlank(txtAgConv.Text));
+        chkAgContinue.ValueChanged += (_, e) => SyncAndPreview(() => draft.Antigravity.ContinuePrevious = e.NewValue == CheckState.Checked);
+        chkAgSandbox.ValueChanged += (_, e) => SyncAndPreview(() => draft.Antigravity.Sandbox = e.NewValue == CheckState.Checked);
+        chkAgSkipPerm.ValueChanged += (_, e) => SyncAndPreview(() => draft.Antigravity.DangerouslySkipPermissions = e.NewValue == CheckState.Checked);
+
+        // Cursor events
+        chkCurVerbose.ValueChanged += (_, e) => SyncAndPreview(() => draft.Cursor.Verbose = e.NewValue == CheckState.Checked);
+        chkCurDebug.ValueChanged += (_, e) => SyncAndPreview(() => draft.Cursor.Debug = e.NewValue == CheckState.Checked);
+        chkCurLogin.ValueChanged += (_, e) => SyncAndPreview(() => draft.Cursor.RunLoginInTerminal = e.NewValue == CheckState.Checked);
+        txtCurKey.TextChanged += (_, _) => SyncAndPreview(() => draft.Cursor.ApiKeyPath = NullIfBlank(txtCurKey.Text));
+        txtCurTok.TextChanged += (_, _) => SyncAndPreview(() => draft.Cursor.AuthTokenFile = NullIfBlank(txtCurTok.Text));
+
+        // Codex events
         chkCodexRc.ValueChanged += (_, e) => SyncAndPreview(() => draft.Codex.UseNativeRemoteControl = e.NewValue == CheckState.Checked);
-        txtCodexPort.TextChanged += (_, _) => SyncAndPreview(() =>
-        {
-            if (int.TryParse(txtCodexPort.Text, out var p))
-                draft.Codex.Port = p;
-        });
+        txtCodexPort.TextChanged += (_, _) => SyncAndPreview(() => { if (int.TryParse(txtCodexPort.Text, out var p)) draft.Codex.Port = p; });
         chkCodexWt.ValueChanged += (_, e) => SyncAndPreview(() => draft.Codex.UseLocalWorktree = e.NewValue == CheckState.Checked);
+
         txtExtra.TextChanged += (_, _) => SyncAndPreview(() => draft.ExtraArgs = txtExtra.Text ?? "");
 
         void Refresh()
@@ -311,15 +401,15 @@ internal static class TgEditableViews
             }
         };
 
-        root.Add(list, btnNew, btnDelete, form, btnSave, btnRevert);
+        root.Add(leftFrame, btnNew, btnDelete, form, previewFrame, btnSave, btnRevert);
         Refresh();
         return new TgTabHandle(root, Refresh);
     }
 
     public static TgTabHandle CreateSettingsTab(IApplication app, TgSharedState state)
     {
-        var root = new View { Width = Dim.Fill(), Height = Dim.Fill() };
-        var subTabs = new Tabs { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(2) };
+        var root = new View { Width = Dim.Fill(), Height = Dim.Fill(), CanFocus = true };
+        var subTabs = new Tabs { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(2), CanFocus = true };
         var btnSave = new Button { X = 1, Y = Pos.AnchorEnd(1), Text = "Save Settings" };
         var btnRevert = new Button { X = Pos.Right(btnSave) + 2, Y = Pos.AnchorEnd(1), Text = "Revert" };
 
@@ -327,7 +417,7 @@ internal static class TgEditableViews
         AppConfig draft = state.Config.Clone();
 
         // --- Sub-tab 1: General ---
-        var generalView = new View { Title = "General", Width = Dim.Fill(), Height = Dim.Fill() };
+        var generalView = new View { Title = "General", Width = Dim.Fill(), Height = Dim.Fill(), CanFocus = true };
         var txtInit = AddLabeledField(generalView, 0, "Backoff Initial (s):", 28, 12);
         var txtMax = AddLabeledField(generalView, 1, "Backoff Max (s):", 28, 12);
         var txtMult = AddLabeledField(generalView, 2, "Backoff Multiplier:", 28, 12);
@@ -341,7 +431,7 @@ internal static class TgEditableViews
         generalView.Add(chkPty);
 
         // --- Sub-tab 2: Products ---
-        var productsView = new View { Title = "Products", Width = Dim.Fill(), Height = Dim.Fill() };
+        var productsView = new View { Title = "Products", Width = Dim.Fill(), Height = Dim.Fill(), CanFocus = true };
         var cliSources = Enum.GetValues<CliSource>();
         var productControls = new List<(IAgentProduct Product, OptionSelector Source, TextField Path, Label Resolved)>();
         var py = 0;
@@ -356,7 +446,7 @@ internal static class TgEditableViews
                 Labels = cliSources.Select(s => s.ToString()).ToArray()
             };
             var lblPath = new Label { X = 1, Y = py + 1, Width = 20, Text = "  Custom Path:" };
-            var txtPath = new TextField { X = 21, Y = py + 1, Width = Dim.Fill(18) };
+            var txtPath = new TextField { X = 21, Y = py + 1, Width = Dim.Fill(2) };
             var lblRes = new Label { X = 1, Y = py + 2, Width = Dim.Fill(2), Text = "  Resolved: -" };
             productsView.Add(lbl, sel, lblPath, txtPath, lblRes);
             productControls.Add((prod, sel, txtPath, lblRes));
@@ -366,15 +456,14 @@ internal static class TgEditableViews
         productsView.Add(chkTrackEnv);
 
         // --- Sub-tab 3: Theme & Paths ---
-        var themeView = new View { Title = "Theme & Paths", Width = Dim.Fill(), Height = Dim.Fill() };
-        string[] presets = ["Default Dark", "Default Light", "Nord"];
+        var themeView = new View { Title = "Theme & Paths", Width = Dim.Fill(), Height = Dim.Fill(), CanFocus = true };
         var lblTheme = new Label { X = 1, Y = 0, Width = 18, Text = "Theme Preset:" };
         var selTheme = new OptionSelector
         {
             X = 19,
             Y = 0,
             Orientation = Orientation.Horizontal,
-            Labels = presets
+            Labels = TgTheme.Presets
         };
         var cachedConfigPath = new ConfigStore().Path;
         var lblCfg = new Label { X = 1, Y = 2, Width = Dim.Fill(2), Text = $"Config File:   {cachedConfigPath}" };
@@ -410,7 +499,7 @@ internal static class TgEditableViews
                 }
                 chkTrackEnv.Value = draft.Products.Claude.TrackEnvironments ? CheckState.Checked : CheckState.UnChecked;
 
-                selTheme.Value = Math.Max(0, Array.IndexOf(presets, draft.Theme.PresetName));
+                selTheme.Value = Math.Max(0, Array.FindIndex(TgTheme.Presets, p => string.Equals(p, draft.Theme.PresetName, StringComparison.OrdinalIgnoreCase)));
             }
             finally
             {
@@ -440,19 +529,26 @@ internal static class TgEditableViews
             txtPath.TextChanged += (_, _) =>
             {
                 if (suppressEvents) return;
-                draft.Products.ForProduct(prod.Id)!.Path = string.IsNullOrWhiteSpace(txtPath.Text) ? null : txtPath.Text.Trim();
+                draft.Products.ForProduct(prod.Id)!.Path = NullIfBlank(txtPath.Text);
             };
         }
         chkTrackEnv.ValueChanged += (_, e) => { if (!suppressEvents) draft.Products.Claude.TrackEnvironments = e.NewValue == CheckState.Checked; };
         selTheme.ValueChanged += (_, e) =>
         {
-            if (!suppressEvents && e.NewValue is { } idx && idx >= 0 && idx < presets.Length)
-                draft.Theme.PresetName = presets[idx];
+            if (!suppressEvents && e.NewValue is { } idx && idx >= 0 && idx < TgTheme.Presets.Length)
+            {
+                draft.Theme.PresetName = TgTheme.Presets[idx];
+                state.ApplyTheme?.Invoke(draft.Theme.PresetName);
+            }
         };
 
         void Refresh() => LoadDraft(state.Config);
 
-        btnRevert.Accepting += (_, _) => Refresh();
+        btnRevert.Accepting += (_, _) =>
+        {
+            Refresh();
+            state.ApplyTheme?.Invoke(state.Config.Theme.PresetName);
+        };
         btnSave.Accepting += (_, _) =>
         {
             var toSave = draft.Clone();
@@ -465,6 +561,7 @@ internal static class TgEditableViews
                     app.Invoke(() =>
                     {
                         Refresh();
+                        state.ApplyTheme?.Invoke(state.Config.Theme.PresetName);
                         MessageBox.Query(app, "Saved", "Settings saved.", "OK");
                     });
                 }
@@ -479,6 +576,9 @@ internal static class TgEditableViews
         Refresh();
         return new TgTabHandle(root, Refresh);
     }
+
+    private static string? NullIfBlank(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static TextField AddLabeledField(View parent, int row, string label, int fieldX, int width)
     {

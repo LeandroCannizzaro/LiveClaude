@@ -27,6 +27,7 @@ public static class TgTuiApp
 
         using var app = Application.Create();
         app.Init();
+        TgTheme.ConfigureSafeGlyphs();
 
         var win = new Window
         {
@@ -54,7 +55,10 @@ public static class TgTuiApp
             Height = Dim.Fill(1)
         };
 
-        var state = new TgSharedState(conn.Api, conn.IsRemote, status, config);
+        var state = new TgSharedState(conn.Api, conn.IsRemote, status, config)
+        {
+            ApplyTheme = preset => TgTheme.Apply(win, preset)
+        };
         var dashboard = TgViews.CreateDashboardTab(app, state);
         var sessions = TgEditableViews.CreateSessionsTab(app, state);
         var terminal = TgViews.CreateTerminalTab(app, state);
@@ -93,6 +97,7 @@ public static class TgTuiApp
         );
 
         win.Add(tabs, statusBar);
+        TgTheme.Apply(win, state.Config.Theme.PresetName);
 
         async Task RunUpdateAsync()
         {
@@ -214,6 +219,7 @@ internal sealed class TgSharedState(ISupervisorApi api, bool isRemote, Superviso
     public AppConfig Config { get; set; } = config;
     public string? SelectedInstanceId { get; set; } = status.Instances.FirstOrDefault()?.Id;
     public AvailableUpdate? AvailableUpdate { get; set; }
+    public Action<string?>? ApplyTheme { get; set; }
 }
 
 internal sealed class TgTabHandle(View root, Action refresh)
