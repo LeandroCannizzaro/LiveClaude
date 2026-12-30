@@ -37,7 +37,9 @@ public sealed class AntigravityOutputInterpreter : IOutputInterpreter
             return OutputSignal.LoginRequired;
 
         if (Contains(clean, "Do you trust") ||
-            Contains(clean, "Trust this workspace"))
+            Contains(clean, "Trust this workspace") ||
+            Contains(clean, "trust this folder") ||
+            Contains(clean, "Quick safety check"))
             return OutputSignal.TrustPrompt;
 
         if (Contains(clean, "unknown flag") ||

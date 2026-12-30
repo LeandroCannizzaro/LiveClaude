@@ -35,7 +35,11 @@ public sealed class ClaudeOutputInterpreter : IOutputInterpreter
 
         if (Contains(clean, "Do you trust the files in this folder") ||
             Contains(clean, "trust the files in this directory") ||
-            Contains(clean, "Yes, I trust this") ||
+            Contains(clean, "Yes, I trust") ||
+            Contains(clean, "trust this folder") ||
+            Contains(clean, "Quick safety check") ||
+            Contains(clean, "Is this a project you created") ||
+            Contains(clean, "Accessing workspace") ||
             Contains(clean, "workspace trust"))
             return OutputSignal.TrustPrompt;
 

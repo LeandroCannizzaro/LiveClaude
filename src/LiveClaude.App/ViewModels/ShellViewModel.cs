@@ -41,6 +41,7 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
     private bool _isRefreshing;
     private Task? _refreshInFlight;
     private bool _refreshRequestedAgain;
+    private readonly HashSet<string> _trustPromptedIds = new(StringComparer.OrdinalIgnoreCase);
 
     public ShellViewModel()
     {
@@ -65,6 +66,7 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
         StopCommand = new RelayCommand(p => WithInstance(p, "stop", "Stopping…", id => _api!.StopInstanceAsync(id)), allowConcurrent: true);
         RestartCommand = new RelayCommand(p => WithInstance(p, "restart", "Restarting — stopping…", id => _api!.RestartInstanceAsync(id)), allowConcurrent: true);
         SignInCommand = new RelayCommand(p => SignInAsync(p), allowConcurrent: true);
+        TrustCommand = new RelayCommand(p => TrustInstanceAsync(p as InstanceViewModel), allowConcurrent: true);
         NewSessionCommand = new RelayCommand(_ =>
         {
             Editor.LoadNew();
@@ -433,6 +435,7 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
     public RelayCommand OpenConfigCommand { get; }
     public RelayCommand SaveSettingsCommand { get; }
     public RelayCommand SignInCommand { get; }
+    public RelayCommand TrustCommand { get; }
     public RelayCommand UpdateCommand { get; }
 
     #endregion
@@ -507,6 +510,34 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
         foreach (var instance in Instances)
             instance.ApplyCliProgress(progress);
     });
+
+    public async Task TrustInstanceAsync(InstanceViewModel? instance)
+    {
+        if (instance is null || _api is null)
+            return;
+
+        var confirmed = await Dialogs.ConfirmAsync(
+            $"The directory '{instance.Directory}' is not trusted by {instance.ProductBadge} yet.\n\n" +
+            "Do you want LiveClaude to trust this directory and continue?",
+            "Trust directory");
+
+        if (!confirmed)
+            return;
+
+        var result = await WorkspaceTrust.AcceptAsync(_api, instance.Snapshot);
+        if (result.NeedsInteractiveTerminal)
+        {
+            await Dialogs.ShowInfoAsync(
+                $"Automatic trust could not be completed for {instance.ProductBadge}. " +
+                "The Terminal tab will open so you can confirm workspace trust directly.",
+                "Trust directory");
+            MainWindow.Current?.AttachTerminal(instance.Id);
+        }
+        else
+        {
+            _ = RefreshAsync();
+        }
+    }
 
     /// <summary>
     /// Starts interactive login for a product id, instance, or defaults to Claude.
@@ -665,9 +696,24 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
             var existing = Instances.FirstOrDefault(i => i.Id == snapshot.Id);
 
             if (existing is null)
-                Instances.Add(new InstanceViewModel(snapshot, config));
+            {
+                existing = new InstanceViewModel(snapshot, config);
+                Instances.Add(existing);
+            }
             else
+            {
                 existing.Update(snapshot, config);
+            }
+
+            if (existing.NeedsTrust)
+            {
+                if (_trustPromptedIds.Add(existing.Id))
+                    _ = TrustInstanceAsync(existing);
+            }
+            else
+            {
+                _trustPromptedIds.Remove(existing.Id);
+            }
         }
 
         foreach (var stale in Instances.Where(i => status.Instances.All(s => s.Id != i.Id)).ToList())

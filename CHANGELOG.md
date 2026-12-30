@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.18] - 2026-12-30
+
+### Added
+
+- Automatic workspace trust detection (`OutputSignal.TrustPrompt`) across all 4 providers (`Claude`, `Antigravity`, `Cursor`, `Codex`) and user-confirmed auto-trust (`WorkspaceTrust.AcceptAsync` with Terminal fallback) across Desktop (`Trust folder`), `LiveClaude.Cli` (`p Trust`), and `LiveClaude.TgCli` (`Trust`).
+
+### Fixed
+
+- Allow Linux desktop app and CLI clients (running with `XDG_RUNTIME_DIR`) to fall back to `PosixRuntimeDirectory.Shared` when connecting over Unix domain sockets so they connect transparently to a running `systemd` system unit.
+- Guard background `app.Invoke(...)` calls in `LiveClaude.TgCli` with `SafeInvoke` to prevent `NotInitializedException` during startup/shutdown.
+
 ## [2.3.17] - 2026-12-30
 
 ### Fixed

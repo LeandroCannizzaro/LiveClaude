@@ -104,25 +104,25 @@ public static class TgTuiApp
             var upd = state.AvailableUpdate ?? await UpdateCommands.CheckAvailableAsync(TimeSpan.FromSeconds(5), ct);
             if (upd is null)
             {
-                app.Invoke(() => MessageBox.Query(app, "Updates", $"LiveClaude is up to date (v{UpdateVersions.Current().ToString(3)}).", "OK"));
+                app.SafeInvoke(() => MessageBox.Query(app, "Updates", $"LiveClaude is up to date (v{UpdateVersions.Current().ToString(3)}).", "OK"));
                 return;
             }
 
             state.AvailableUpdate = upd;
             var confirm = 1;
-            app.Invoke(() => confirm = MessageBox.Query(app, "Update Required", $"Install LiveClaude v{upd.Version.ToString(3)} now?", "Yes", "No") ?? 1);
+            app.SafeInvoke(() => confirm = MessageBox.Query(app, "Update Required", $"Install LiveClaude v{upd.Version.ToString(3)} now?", "Yes", "No") ?? 1);
             if (confirm != 0) return;
 
             try
             {
-                var launched = await UpdateCommands.InstallFromTuiAsync(upd, msg => app.Invoke(() =>
+                var launched = await UpdateCommands.InstallFromTuiAsync(upd, msg => app.SafeInvoke(() =>
                     headerLabel.Text = $"{FormatHeader(conn.IsRemote, conn.Api.IsConnected, state.Status)} · {msg}"), ct);
                 if (launched)
-                    app.Invoke(() => app.RequestStop());
+                    app.SafeInvoke(() => app.RequestStop());
             }
             catch (Exception ex)
             {
-                app.Invoke(() => MessageBox.ErrorQuery(app, "Update Failed", ex.Message, "OK"));
+                app.SafeInvoke(() => MessageBox.ErrorQuery(app, "Update Failed", ex.Message, "OK"));
             }
         }
 
@@ -132,7 +132,7 @@ public static class TgTuiApp
             if (upd is not null)
             {
                 state.AvailableUpdate = upd;
-                app.Invoke(() => headerLabel.Text = FormatHeader(conn.IsRemote, conn.Api.IsConnected, state.Status, upd));
+                app.SafeInvoke(() => headerLabel.Text = FormatHeader(conn.IsRemote, conn.Api.IsConnected, state.Status, upd));
             }
         }, CancellationToken.None);
 
@@ -142,7 +142,7 @@ public static class TgTuiApp
             {
                 state.Status = await conn.Api.GetStatusAsync(ct);
                 state.Config = await conn.Api.GetConfigAsync(ct);
-                app.Invoke(() =>
+                app.SafeInvoke(() =>
                 {
                     headerLabel.Text = FormatHeader(conn.IsRemote, conn.Api.IsConnected, state.Status, state.AvailableUpdate);
                     dashboard.Refresh();
@@ -155,7 +155,7 @@ public static class TgTuiApp
         conn.Api.StatusChanged += s =>
         {
             state.Status = s;
-            app.Invoke(() =>
+            app.SafeInvoke(() =>
             {
                 headerLabel.Text = FormatHeader(conn.IsRemote, conn.Api.IsConnected, state.Status, state.AvailableUpdate);
                 dashboard.Refresh();
@@ -164,7 +164,7 @@ public static class TgTuiApp
 
         conn.Api.TerminalOutput += (id, data) =>
         {
-            app.Invoke(() => terminal.AppendOutput(id, data));
+            app.SafeInvoke(() => terminal.AppendOutput(id, data));
         };
 
         using var pollCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -179,7 +179,7 @@ public static class TgTuiApp
                         await Task.Delay(2000, pollCts.Token);
                         if (!conn.Api.IsConnected) continue;
                         state.Status = await conn.Api.GetStatusAsync(pollCts.Token);
-                        app.Invoke(() =>
+                        app.SafeInvoke(() =>
                         {
                             headerLabel.Text = FormatHeader(conn.IsRemote, conn.Api.IsConnected, state.Status, state.AvailableUpdate);
                             dashboard.Refresh();
@@ -208,6 +208,20 @@ public static class TgTuiApp
         var conn = isRemote ? (isConnected ? $"Connected ({status.Host})" : "Reconnecting...") : "In-process";
         var upd = update is not null ? $" · ▲ Update v{update.Version.ToString(3)} required (F9)" : "";
         return $"LiveClaude · {conn} · {status.Platform} · {status.Instances.Count} session(s){upd}";
+    }
+}
+
+internal static class TgAppExtensions
+{
+    public static void SafeInvoke(this IApplication app, Action action)
+    {
+        try
+        {
+            app.Invoke(action);
+        }
+        catch (NotInitializedException) { }
+        catch (ObjectDisposedException) { }
+        catch (InvalidOperationException) { }
     }
 }
 

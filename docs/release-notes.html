@@ -47,6 +47,16 @@
     <h1>Release Notes</h1>
     <p class="meta">Published releases of LiveClaude.</p>
 
+    <section id="v2.3.18" class="card">
+      <h2>v2.3.18</h2>
+      <div class="meta">Automatic workspace trust across all UIs &amp; Linux systemd system-unit IPC fix</div>
+      <ul>
+        <li><strong>Automatic workspace trust:</strong> expanded <code>TrustPrompt</code> detection across Claude Code, Antigravity, Cursor, and Codex, with a confirmation prompt and <code>Trust folder</code> / <code>Trust</code> action across Desktop, <code>LiveClaude.Cli</code>, and <code>LiveClaude.TgCli</code> (automatically opening Terminal if interactive confirmation is needed).</li>
+        <li><strong>Linux system-unit IPC:</strong> desktop app and CLIs now fall back to the shared per-user Unix socket directory when connecting to a running <code>systemd</code> system unit that runs without <code>XDG_RUNTIME_DIR</code>.</li>
+        <li><strong>LiveClaude.TgCli stability:</strong> guarded background UI invokes with <code>SafeInvoke</code> to eliminate <code>NotInitializedException</code> on startup/exit.</li>
+      </ul>
+    </section>
+
     <section id="v2.3.17" class="card">
       <h2>v2.3.17</h2>
       <div class="meta">Linux Claude Code keyring credential discovery &amp; Environments encoding fix</div>

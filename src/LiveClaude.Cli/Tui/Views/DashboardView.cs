@@ -1,5 +1,7 @@
 using LiveClaude.Cli.Cli;
+using LiveClaude.Abstractions;
 using LiveClaude.Core.Model;
+using LiveClaude.Core.Products;
 
 namespace LiveClaude.Cli.Tui.Views;
 
@@ -8,7 +10,7 @@ public sealed class DashboardView : ITuiView
     private int _selected;
 
     public string Title => "Dashboard";
-    public string ShortcutsHint => "↑/↓ Select · s Start · x Stop · r Restart · t Terminal · l Logs · e Edit · n New";
+    public string ShortcutsHint => "↑/↓ Select · s Start · x Stop · r Restart · p Trust · t Terminal · l Logs · e Edit · n New";
 
     public void Render(AnsiBuffer buf, int x, int y, int w, int h, TuiContext ctx)
     {
@@ -125,6 +127,12 @@ public sealed class DashboardView : ITuiView
                 await ctx.Api.RestartInstanceAsync(inst.Id);
                 return true;
             }
+            case ConsoleKey.P:
+            {
+                var inst = instances[_selected];
+                PromptTrust(inst, ctx);
+                return true;
+            }
             case ConsoleKey.T:
                 ctx.SwitchTab(2, instances[_selected].Id);
                 return true;
@@ -137,6 +145,24 @@ public sealed class DashboardView : ITuiView
             default:
                 return false;
         }
+    }
+
+    internal static void PromptTrust(InstanceSnapshot inst, TuiContext ctx)
+    {
+        ctx.ShowModal(new ConfirmModal(
+            "Trust Directory",
+            $"Trust '{inst.Directory}' for {inst.ProductDisplayName}?",
+            yes =>
+            {
+                if (!yes) return;
+                _ = Task.Run(async () =>
+                {
+                    var result = await WorkspaceTrust.AcceptAsync(ctx.Api, inst);
+                    ctx.ShowToast(result.Message);
+                    if (result.NeedsInteractiveTerminal)
+                        ctx.SwitchTab(2, inst.Id);
+                });
+            }));
     }
 
     private static (string Text, Rgb Color) StateBadge(InstanceState state, TuiTheme t) => state switch

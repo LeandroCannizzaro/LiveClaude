@@ -21,6 +21,7 @@ namespace LiveClaude.Platform.Posix.Ipc;
 public sealed class UnixSocketEndpointFactory : IIpcEndpointFactory
 {
     private readonly string _socketPath;
+    private readonly string? _fallbackSocketPath;
 
     public UnixSocketEndpointFactory(IPathLayout paths, string name = IpcEndpointNames.Default)
     {
@@ -29,6 +30,16 @@ public sealed class UnixSocketEndpointFactory : IIpcEndpointFactory
         // Just "<name>.sock": the directory is already called liveclaude-<uid>, and every character
         // counts against a limit of 104.
         _socketPath = Path.Combine(RuntimeDirectory, $"{name}.sock");
+
+        // On Linux a systemd system unit runs without XDG_RUNTIME_DIR and therefore binds inside
+        // PosixRuntimeDirectory.Shared, whereas the desktop app and CLI run inside a login session
+        // with XDG_RUNTIME_DIR set. Falling back to the shared per-user directory lets clients
+        // connect transparently to either a user unit or a system unit running as the same user.
+        if (PathLayout.Override is null &&
+            !string.Equals(RuntimeDirectory, PosixRuntimeDirectory.Shared, StringComparison.Ordinal))
+        {
+            _fallbackSocketPath = Path.Combine(PosixRuntimeDirectory.Shared, $"{name}.sock");
+        }
     }
 
     private string RuntimeDirectory { get; }
@@ -78,9 +89,27 @@ public sealed class UnixSocketEndpointFactory : IIpcEndpointFactory
 
     public async Task<Stream> ConnectAsync(TimeSpan timeout, CancellationToken ct = default)
     {
-        if (!File.Exists(_socketPath))
-            throw new TimeoutException($"No supervisor is listening on {_socketPath}.");
+        if (File.Exists(_socketPath))
+        {
+            try
+            {
+                return await ConnectToPathAsync(_socketPath, timeout, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (_fallbackSocketPath is not null && File.Exists(_fallbackSocketPath) &&
+                                       ex is SocketException or IOException or TimeoutException)
+            {
+                return await ConnectToPathAsync(_fallbackSocketPath, timeout, ct).ConfigureAwait(false);
+            }
+        }
 
+        if (_fallbackSocketPath is not null && File.Exists(_fallbackSocketPath))
+            return await ConnectToPathAsync(_fallbackSocketPath, timeout, ct).ConfigureAwait(false);
+
+        throw new TimeoutException($"No supervisor is listening on {_socketPath}.");
+    }
+
+    private static async Task<Stream> ConnectToPathAsync(string socketPath, TimeSpan timeout, CancellationToken ct)
+    {
         var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
 
         try
@@ -88,13 +117,13 @@ public sealed class UnixSocketEndpointFactory : IIpcEndpointFactory
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(timeout);
 
-            await socket.ConnectAsync(new UnixDomainSocketEndPoint(_socketPath), cts.Token).ConfigureAwait(false);
+            await socket.ConnectAsync(new UnixDomainSocketEndPoint(socketPath), cts.Token).ConfigureAwait(false);
             return new NetworkStream(socket, ownsSocket: true);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             socket.Dispose();
-            throw new TimeoutException($"Connecting to {_socketPath} timed out.");
+            throw new TimeoutException($"Connecting to {socketPath} timed out.");
         }
         catch
         {

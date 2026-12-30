@@ -42,6 +42,12 @@ public sealed class CursorOutputInterpreter : IOutputInterpreter
             Contains(clean, "authentication failed"))
             return OutputSignal.LoginRequired;
 
+        if (Contains(clean, "Do you trust") ||
+            Contains(clean, "trust this folder") ||
+            Contains(clean, "Trust this workspace") ||
+            Contains(clean, "workspace trust"))
+            return OutputSignal.TrustPrompt;
+
         if (Contains(clean, "unknown option") ||
             (Contains(clean, "worker-dir") && Contains(clean, "must exist")) ||
             Contains(clean, "No such file") ||
@@ -64,6 +70,8 @@ public sealed class CursorOutputInterpreter : IOutputInterpreter
     {
         OutputSignal.LoginRequired =>
             "Cursor Agent is not signed in. Open the Terminal tab, or enable 'Run agent login in terminal' on this session, or set an API key path in Settings → Products.",
+        OutputSignal.TrustPrompt =>
+            "Cursor Agent is asking to trust this workspace. Confirm trust or open the Terminal tab.",
         OutputSignal.FatalError =>
             "The Cursor worker refused to start. On Windows this is often a better-sqlite3 ABI mismatch — check that auto-patch is enabled in Settings → Products.",
         _ => ""

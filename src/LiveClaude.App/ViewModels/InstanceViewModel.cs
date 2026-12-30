@@ -38,6 +38,10 @@ public sealed class InstanceViewModel : ObservableObject
         _snapshot.AttentionSignal == OutputSignal.LoginRequired &&
         AgentProductExtensions.TryGetAuth(_snapshot.ProductId) is { SupportsInteractiveLogin: true };
 
+    public bool NeedsTrust =>
+        _snapshot.State == InstanceState.NeedsAttention &&
+        _snapshot.AttentionSignal == OutputSignal.TrustPrompt;
+
     public InstanceState State => _snapshot.State;
 
     public bool IsOperationInProgress => Operation.IsBusy;
@@ -66,7 +70,7 @@ public sealed class InstanceViewModel : ObservableObject
                 InstanceState.Stopping => !string.IsNullOrWhiteSpace(_snapshot.StatusDetail)
                     ? _snapshot.StatusDetail
                     : "Stopping…",
-                InstanceState.NeedsAttention => NeedsSignIn ? "Sign-in required" : "Needs attention",
+                InstanceState.NeedsAttention => NeedsSignIn ? "Sign-in required" : NeedsTrust ? "Trust required" : "Needs attention",
                 InstanceState.Backoff => _snapshot.NextRetryUtc is { } retry
                     ? $"Waiting to retry in {Math.Max(0, (retry - DateTimeOffset.UtcNow).TotalSeconds):F0}s"
                     : "Waiting to retry",
@@ -313,6 +317,7 @@ public sealed class InstanceViewModel : ObservableObject
         OnPropertyChanged(nameof(CanRestart));
         OnPropertyChanged(nameof(ProductId));
         OnPropertyChanged(nameof(NeedsSignIn));
+        OnPropertyChanged(nameof(NeedsTrust));
         OnPropertyChanged(nameof(Snapshot));
         OnPropertyChanged(nameof(Config));
     }

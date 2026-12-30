@@ -7,9 +7,24 @@ internal sealed class CodexOutputInterpreter : IOutputInterpreter
     public bool AllowRawTerminalOutput => false;
     private const string RemoteReady = "This machine is available for remote control as ";
 
-    public OutputSignal Classify(string text) =>
-        text.Contains(RemoteReady, StringComparison.Ordinal) ? OutputSignal.Ready : OutputSignal.None;
-    public string Describe(OutputSignal signal) => "";
+    public OutputSignal Classify(string text)
+    {
+        if (text.Contains(RemoteReady, StringComparison.Ordinal))
+            return OutputSignal.Ready;
+        if (text.Contains("Do you trust", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("trust this directory", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("trust the contents", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("untrusted directory", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("workspace trust", StringComparison.OrdinalIgnoreCase))
+            return OutputSignal.TrustPrompt;
+        return OutputSignal.None;
+    }
+
+    public string Describe(OutputSignal signal) => signal switch
+    {
+        OutputSignal.TrustPrompt => "Codex is asking to trust this directory. Confirm trust or open the Terminal tab.",
+        _ => ""
+    };
     public string? FindSessionUrl(string text) => null;
     public string StripAnsi(string text) => text;
 

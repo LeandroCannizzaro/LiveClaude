@@ -83,6 +83,10 @@
                             IsVisible="{Binding NeedsSignIn}"
                             Command="{Binding $parent[UserControl].DataContext.SignInCommand}"
                             CommandParameter="{Binding}" />
+                    <Button Content="Trust folder" Classes="primary"
+                            IsVisible="{Binding NeedsTrust}"
+                            Command="{Binding $parent[UserControl].DataContext.TrustCommand}"
+                            CommandParameter="{Binding}" />
                     <Button Content="Logs" IsVisible="{Binding ShowLogsAction}"
                             Click="OnOpenLogs" Tag="{Binding Id}" />
                     <Button Content="Terminal" Click="OnAttachTerminal" Tag="{Binding Id}" />

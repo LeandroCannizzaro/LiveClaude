@@ -77,6 +77,8 @@ public class OutputInterpreterTests
     [Theory]
     [InlineData("Enable Remote Control? (y/n)", OutputSignal.RemoteControlConfirmation)]
     [InlineData("Do you trust the files in this folder?", OutputSignal.TrustPrompt)]
+    [InlineData("Quick safety check: Is this a project you created or one you trust?", OutputSignal.TrustPrompt)]
+    [InlineData("Accessing workspace: /home/user/repo", OutputSignal.TrustPrompt)]
     [InlineData("Waiting for connections...", OutputSignal.Ready)]
     [InlineData("space to show QR code", OutputSignal.Ready)]
     [InlineData("space to show QR code · w to toggle spawn mode", OutputSignal.Ready)]

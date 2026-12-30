@@ -49,6 +49,29 @@ internal static class TgViews
         var btnStart = new Button { X = 1, Y = Pos.AnchorEnd(1), Text = "Start" };
         var btnStop = new Button { X = Pos.Right(btnStart) + 2, Y = Pos.AnchorEnd(1), Text = "Stop" };
         var btnRestart = new Button { X = Pos.Right(btnStop) + 2, Y = Pos.AnchorEnd(1), Text = "Restart" };
+        var btnTrust = new Button { X = Pos.Right(btnRestart) + 2, Y = Pos.AnchorEnd(1), Text = "Trust" };
+        var trustPromptedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void PromptTrust(InstanceSnapshot inst)
+        {
+            var confirm = MessageBox.Query(
+                app,
+                "Trust Directory",
+                $"The directory '{inst.Directory}' is not trusted by {inst.ProductDisplayName} yet.\n\nTrust this directory and continue?",
+                "Yes",
+                "No") ?? 1;
+            if (confirm != 0) return;
+
+            _ = Task.Run(async () =>
+            {
+                var result = await WorkspaceTrust.AcceptAsync(state.Api, inst);
+                app.SafeInvoke(() =>
+                {
+                    if (result.NeedsInteractiveTerminal)
+                        MessageBox.Query(app, "Trust Directory", result.Message, "OK");
+                });
+            });
+        }
 
         void UpdateDetails()
         {
@@ -80,7 +103,18 @@ internal static class TgViews
             var sel = list.SelectedItem ?? 0;
             items.Clear();
             foreach (var inst in state.Status.Instances)
+            {
                 items.Add($"{inst.Name} [{inst.State}]");
+                if (inst.State == InstanceState.NeedsAttention && inst.AttentionSignal == OutputSignal.TrustPrompt)
+                {
+                    if (trustPromptedIds.Add(inst.Id))
+                        app.SafeInvoke(() => PromptTrust(inst));
+                }
+                else
+                {
+                    trustPromptedIds.Remove(inst.Id);
+                }
+            }
             if (items.Count > 0)
                 list.SelectedItem = Math.Clamp(sel, 0, items.Count - 1);
             UpdateDetails();
@@ -93,14 +127,20 @@ internal static class TgViews
             var idx = list.SelectedItem ?? 0;
             if (idx < 0 || idx >= state.Status.Instances.Count) return;
             try { await op(state.Status.Instances[idx].Id); }
-            catch (Exception ex) { app.Invoke(() => MessageBox.ErrorQuery(app, "Error", ex.Message, "OK")); }
+            catch (Exception ex) { app.SafeInvoke(() => MessageBox.ErrorQuery(app, "Error", ex.Message, "OK")); }
         }
 
         btnStart.Accepting += (_, _) => _ = ControlAsync(id => state.Api.StartInstanceAsync(id));
         btnStop.Accepting += (_, _) => _ = ControlAsync(id => state.Api.StopInstanceAsync(id));
         btnRestart.Accepting += (_, _) => _ = ControlAsync(id => state.Api.RestartInstanceAsync(id));
+        btnTrust.Accepting += (_, _) =>
+        {
+            var idx = list.SelectedItem ?? 0;
+            if (idx >= 0 && idx < state.Status.Instances.Count)
+                PromptTrust(state.Status.Instances[idx]);
+        };
 
-        root.Add(leftFrame, rightFrame, btnStart, btnStop, btnRestart);
+        root.Add(leftFrame, rightFrame, btnStart, btnStop, btnRestart, btnTrust);
         Refresh();
         return new TgTabHandle(root, Refresh);
     }
@@ -179,7 +219,7 @@ internal static class TgViews
                 {
                     await state.Api.DeleteSessionAsync(target.Id);
                     state.Config = await state.Api.GetConfigAsync();
-                    app.Invoke(Refresh);
+                    app.SafeInvoke(Refresh);
                 });
             }
         };
@@ -273,7 +313,7 @@ internal static class TgViews
                     {
                         loaded = (await state.Api.GetLogTailAsync(target, 500)).ToList();
                     }
-                    app.Invoke(() => { rawLines = loaded; ApplyFilter(); });
+                    app.SafeInvoke(() => { rawLines = loaded; ApplyFilter(); });
                 }
                 catch { /* ignore */ }
             });
@@ -313,14 +353,14 @@ internal static class TgViews
                 {
                     using var client = new EnvironmentsClient();
                     var envs = await client.ListAsync();
-                    app.Invoke(() =>
+                    app.SafeInvoke(() =>
                     {
                         items.Clear();
                         foreach (var e in envs)
                             items.Add($"{e.Id} · {e.State} · {e.Directory ?? "-"}");
                     });
                 }
-                catch (Exception ex) { app.Invoke(() => MessageBox.ErrorQuery(app, "Environments", ex.Message, "OK")); }
+                catch (Exception ex) { app.SafeInvoke(() => MessageBox.ErrorQuery(app, "Environments", ex.Message, "OK")); }
             });
         }
 
@@ -353,11 +393,11 @@ internal static class TgViews
                             ? $"[System] {p.SystemAutostart!.DisplayName}: {s.Describe()}"
                             : "[System] Not supported on this OS"
                     };
-                    app.Invoke(() => SetLines(lines, result));
+                    app.SafeInvoke(() => SetLines(lines, result));
                 }
                 catch (Exception ex)
                 {
-                    app.Invoke(() => SetLines(lines, [ex.Message]));
+                    app.SafeInvoke(() => SetLines(lines, [ex.Message]));
                 }
             });
         }

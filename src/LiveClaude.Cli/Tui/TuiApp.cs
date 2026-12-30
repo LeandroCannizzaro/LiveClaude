@@ -101,6 +101,7 @@ public static class TuiApp
         var running = true;
         AnsiBuffer? buffer = null;
         TuiContext? ctx = null;
+        var trustPromptedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using var wakeup = new SemaphoreSlim(0, 1);
         var dirty = 1;
 
@@ -185,6 +186,18 @@ public static class TuiApp
         conn.Api.StatusChanged += status =>
         {
             ctx.Status = status;
+            foreach (var inst in status.Instances)
+            {
+                if (inst.State == InstanceState.NeedsAttention && inst.AttentionSignal == OutputSignal.TrustPrompt)
+                {
+                    if (trustPromptedIds.Add(inst.Id) && ctx.ActiveModal is null)
+                        DashboardView.PromptTrust(inst, ctx);
+                }
+                else
+                {
+                    trustPromptedIds.Remove(inst.Id);
+                }
+            }
             WakeUp();
         };
         conn.Api.TerminalOutput += (id, data) =>
