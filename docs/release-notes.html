@@ -47,6 +47,15 @@
     <h1>Release Notes</h1>
     <p class="meta">Published releases of LiveClaude.</p>
 
+    <section id="v2.3.20" class="card">
+      <h2>v2.3.20</h2>
+      <div class="meta">Fix Linux TUI post-update terminal corruption (raw mouse escape sequences &amp; bells)</div>
+      <ul>
+        <li><strong>Clean foreground TUI restart on Linux:</strong> updating from inside <code>LiveClaude.TgCli</code> or <code>LiveClaude.Cli</code> now tears down the TUI, applies the Linux update synchronously, and restarts the updated TUI in the foreground instead of launching it in the background with <code>nohup ... &amp;</code> (which caused the parent shell to intercept SGR mouse motion sequences and emit beeps and raw <code>35;x;yM</code> control characters).</li>
+        <li><strong>Safe Linux binary replacement:</strong> the Linux updater now unlinks target entries before copying (avoiding <code>ETXTBSY</code>) and restores executable permissions on all LiveClaude binaries.</li>
+      </ul>
+    </section>
+
     <section id="v2.3.19" class="card">
       <h2>v2.3.19</h2>
       <div class="meta">TUI clipboard paste fix, directory browser dialog &amp; cleaner title</div>

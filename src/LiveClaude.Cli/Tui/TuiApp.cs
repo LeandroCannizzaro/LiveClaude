@@ -98,6 +98,7 @@ public static class TuiApp
         ];
 
         var activeTab = 0;
+        DownloadedUpdate? pendingUpdateDownload = null;
         var running = true;
         AnsiBuffer? buffer = null;
         TuiContext? ctx = null;
@@ -297,9 +298,11 @@ public static class TuiApp
                         {
                             try
                             {
-                                if (await UpdateCommands.InstallFromTuiAsync(pendingUpdate, msg => ctx.ShowToast(msg, seconds: 10), ct))
+                                var downloaded = await UpdateCommands.DownloadForTuiAsync(pendingUpdate, msg => ctx.ShowToast(msg, seconds: 10), ct);
+                                if (downloaded is not null)
                                 {
-                                    await Task.Delay(600, ct);
+                                    pendingUpdateDownload = downloaded;
+                                    await Task.Delay(300, ct);
                                     running = false;
                                     WakeUp();
                                 }
@@ -358,6 +361,13 @@ public static class TuiApp
         finally
         {
             LeaveAlternateScreen();
+        }
+
+        if (pendingUpdateDownload is not null)
+        {
+            await conn.DisposeAsync();
+            var relaunchArgs = forceInProcess ? new[] { "--in-process" } : Array.Empty<string>();
+            return UpdateCommands.FinishTuiUpdateAfterExit(pendingUpdateDownload, relaunchArgs);
         }
 
         return 0;

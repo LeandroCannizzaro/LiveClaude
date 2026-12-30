@@ -323,6 +323,32 @@ public static class UpdateInstaller
         return destination;
     }
 
+    public static bool IsTerminalExecutable(string? exePath)
+    {
+        if (string.IsNullOrWhiteSpace(exePath))
+            return false;
+
+        var name = Path.GetFileName(exePath);
+        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            name = name[..^4];
+
+        return string.Equals(name, "LiveClaude.Cli", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "LiveClaude.TgCli", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "liveclaude-cli", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "liveclaude-tgcli", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool ApplyLinuxAndWait(string packagePath, string installDir, string logPath)
+    {
+        var workDir = Path.GetDirectoryName(packagePath) ?? Path.GetTempPath();
+        Directory.CreateDirectory(Path.GetDirectoryName(logPath) ?? Path.GetTempPath());
+        using var proc = StartLinuxUpdateProcess(packagePath, installDir, exePath: "", processId: 0, logPath, workDir, relaunch: false);
+        if (proc is null)
+            return false;
+        proc.WaitForExit();
+        return proc.ExitCode == 0;
+    }
+
     public static void Launch(
         InstallKind kind,
         string packagePath,
@@ -343,7 +369,10 @@ public static class UpdateInstaller
                 break;
 
             case InstallKind.LinuxTarball:
-                LaunchLinux(packagePath, installDir, exePath, processId, logPath, workDir);
+                // Never relaunch a terminal TUI via `nohup ... &` in the background: it shares the
+                // controlling TTY with the interactive shell, causing SGR mouse sequences and bells
+                // to be echoed raw over the screen. TUI callers restart synchronously in the foreground.
+                StartLinuxUpdateProcess(packagePath, installDir, exePath, processId, logPath, workDir, relaunch: !IsTerminalExecutable(exePath));
                 break;
 
             case InstallKind.MacOsDmg:
@@ -492,13 +521,14 @@ public static class UpdateInstaller
         Process.Start(psi);
     }
 
-    private static void LaunchLinux(
+    private static Process? StartLinuxUpdateProcess(
         string packagePath,
         string installDir,
         string exePath,
         int processId,
         string logPath,
-        string workDir)
+        string workDir,
+        bool relaunch)
     {
         var scriptPath = Path.Combine(workDir, "apply-update.sh");
         var target = installDir.TrimEnd('/');
@@ -510,13 +540,16 @@ public static class UpdateInstaller
             TARGET="$3"
             EXE="$4"
             LOG="$5"
+            RELAUNCH="$6"
 
             exec >>"$LOG" 2>&1
             echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] Starting Linux update"
 
-            while kill -0 "$PID_TO_WAIT" 2>/dev/null; do
-              sleep 0.3
-            done
+            if [ "$PID_TO_WAIT" -gt 0 ] 2>/dev/null; then
+              while kill -0 "$PID_TO_WAIT" 2>/dev/null; do
+                sleep 0.3
+              done
+            fi
 
             USER_WAS_ACTIVE=0
             if command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet liveclaude.service 2>/dev/null; then
@@ -545,6 +578,9 @@ public static class UpdateInstaller
               exit 1
             fi
 
+            # Remove destination entries before copying so replacing a running binary does not fail with ETXTBSY.
+            COPY_CMD='for f in "$1"/*; do [ -e "$f" ] || continue; name=$(basename "$f"); rm -rf "$2/$name"; cp -af "$f" "$2/$name"; done; chmod +x "$2/LiveClaude" "$2/LiveClaude.Service" "$2/LiveClaude.Cli" "$2/LiveClaude.TgCli" 2>/dev/null || true'
+
             if [ -w "$TARGET" ]; then
               if [ "$SYS_WAS_ACTIVE" -eq 1 ]; then
                 if command -v pkexec >/dev/null 2>&1; then
@@ -553,8 +589,7 @@ public static class UpdateInstaller
                   sudo -n systemctl stop liveclaude.service || true
                 fi
               fi
-              cp -af "$SRC"/. "$TARGET"/
-              chmod +x "$TARGET/LiveClaude" 2>/dev/null || true
+              sh -c "$COPY_CMD" _ "$SRC" "$TARGET"
               if [ "$SYS_WAS_ACTIVE" -eq 1 ]; then
                 if command -v pkexec >/dev/null 2>&1; then
                   pkexec systemctl start liveclaude.service || true
@@ -563,9 +598,9 @@ public static class UpdateInstaller
                 fi
               fi
             elif command -v pkexec >/dev/null 2>&1; then
-              pkexec sh -c 'if [ "$3" = "1" ]; then systemctl stop liveclaude.service || true; fi; cp -af "$1"/. "$2"/ && chmod +x "$2/LiveClaude"; if [ "$3" = "1" ]; then systemctl start liveclaude.service || true; fi' _ "$SRC" "$TARGET" "$SYS_WAS_ACTIVE"
+              pkexec sh -c 'if [ "$3" = "1" ]; then systemctl stop liveclaude.service || true; fi; '"$COPY_CMD"'; if [ "$3" = "1" ]; then systemctl start liveclaude.service || true; fi' _ "$SRC" "$TARGET" "$SYS_WAS_ACTIVE"
             elif command -v sudo >/dev/null 2>&1; then
-              sudo -n sh -c 'if [ "$3" = "1" ]; then systemctl stop liveclaude.service || true; fi; cp -af "$1"/. "$2"/ && chmod +x "$2/LiveClaude"; if [ "$3" = "1" ]; then systemctl start liveclaude.service || true; fi' _ "$SRC" "$TARGET" "$SYS_WAS_ACTIVE"
+              sudo -n sh -c 'if [ "$3" = "1" ]; then systemctl stop liveclaude.service || true; fi; '"$COPY_CMD"'; if [ "$3" = "1" ]; then systemctl start liveclaude.service || true; fi' _ "$SRC" "$TARGET" "$SYS_WAS_ACTIVE"
             else
               echo "Target directory $TARGET is not writable and neither pkexec nor sudo is available."
               exit 1
@@ -576,7 +611,9 @@ public static class UpdateInstaller
             fi
 
             rm -f "$PKG"
-            nohup "$EXE" >/dev/null 2>&1 &
+            if [ "$RELAUNCH" = "1" ] && [ -n "$EXE" ]; then
+              nohup "$EXE" >/dev/null 2>&1 &
+            fi
             """;
 
         File.WriteAllText(scriptPath, script.Replace("\r\n", "\n"));
@@ -595,8 +632,9 @@ public static class UpdateInstaller
         psi.ArgumentList.Add(target);
         psi.ArgumentList.Add(exePath);
         psi.ArgumentList.Add(logPath);
+        psi.ArgumentList.Add(relaunch ? "1" : "0");
 
-        Process.Start(psi);
+        return Process.Start(psi);
     }
 
     private static void LaunchMacOs(

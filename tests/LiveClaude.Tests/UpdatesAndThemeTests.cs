@@ -70,6 +70,20 @@ public class UpdatesAndThemeTests
         Assert.Equal(InstallKind.None, InstallKindDetector.Detect("/Users/user/src/bin/Release/net10.0", false, "", _ => false, isWindows: false, isLinux: false, isMacOs: true));
     }
 
+    [Theory]
+    [InlineData("/opt/liveclaude/LiveClaude.TgCli", true)]
+    [InlineData("/opt/liveclaude/LiveClaude.Cli", true)]
+    [InlineData("/usr/bin/liveclaude-tgcli", true)]
+    [InlineData("/usr/bin/liveclaude-cli", true)]
+    [InlineData(@"C:\Program Files\LiveClaude\LiveClaude.TgCli.exe", true)]
+    [InlineData("/opt/liveclaude/LiveClaude", false)]
+    [InlineData(@"C:\Program Files\LiveClaude\LiveClaude.exe", false)]
+    [InlineData("", false)]
+    public void UpdateInstallerIdentifiesTerminalExecutables(string exePath, bool expected)
+    {
+        Assert.Equal(expected, UpdateInstaller.IsTerminalExecutable(exePath));
+    }
+
     [Fact]
     public void ThemeServiceResolvesPresetsAndCustomOverrides()
     {

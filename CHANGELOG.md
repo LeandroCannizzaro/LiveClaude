@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.20] - 2026-12-30
+
+### Fixed
+
+- Fix Linux TUI self-update (`LiveClaude.TgCli` and `LiveClaude.Cli`) corrupting the terminal with raw SGR mouse escape sequences (`35;x;yM`) and terminal bells on restart: stop relaunching terminal executables in the background via `nohup ... &` (which left the parent shell owning the controlling TTY), and instead apply the update synchronously after tearing down the TUI and restart the updated TUI cleanly in the foreground.
+- Unlink existing binaries before copying in the Linux updater script to avoid `ETXTBSY`, and preserve executable bits on `LiveClaude.Service`, `LiveClaude.Cli`, and `LiveClaude.TgCli`.
+
 ## [2.3.19] - 2026-12-30
 
 ### Added

@@ -20,15 +20,17 @@ public static class TgTuiApp
 {
     public static async Task<int> RunAsync(bool forceInProcess, CancellationToken ct)
     {
-        await using var conn = await SupervisorConnection.ConnectAsync(allowInProcess: true, forceInProcess: forceInProcess, ct);
+        DownloadedUpdate? pendingUpdate = null;
 
-        var status = await conn.Api.GetStatusAsync(ct);
-        var config = await conn.Api.GetConfigAsync(ct);
+        await using (var conn = await SupervisorConnection.ConnectAsync(allowInProcess: true, forceInProcess: forceInProcess, ct))
+        {
+            var status = await conn.Api.GetStatusAsync(ct);
+            var config = await conn.Api.GetConfigAsync(ct);
 
-        using var app = Application.Create();
-        app.Init();
-        TgClipboard.Install(app);
-        TgTheme.ConfigureSafeGlyphs();
+            using var app = Application.Create();
+            app.Init();
+            TgClipboard.Install(app);
+            TgTheme.ConfigureSafeGlyphs();
 
         var win = new Window
         {
@@ -116,10 +118,13 @@ public static class TgTuiApp
 
             try
             {
-                var launched = await UpdateCommands.InstallFromTuiAsync(upd, msg => app.SafeInvoke(() =>
+                var downloaded = await UpdateCommands.DownloadForTuiAsync(upd, msg => app.SafeInvoke(() =>
                     headerLabel.Text = $"{FormatHeader(conn.IsRemote, conn.Api.IsConnected, state.Status)} · {msg}"), ct);
-                if (launched)
+                if (downloaded is not null)
+                {
+                    pendingUpdate = downloaded;
                     app.SafeInvoke(() => app.RequestStop());
+                }
             }
             catch (Exception ex)
             {
@@ -199,6 +204,13 @@ public static class TgTuiApp
         finally
         {
             await pollCts.CancelAsync();
+        }
+        }
+
+        if (pendingUpdate is not null)
+        {
+            var relaunchArgs = forceInProcess ? new[] { "--in-process" } : Array.Empty<string>();
+            return UpdateCommands.FinishTuiUpdateAfterExit(pendingUpdate, relaunchArgs);
         }
 
         return 0;

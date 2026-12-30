@@ -1,9 +1,17 @@
+using System.Diagnostics;
 using System.Net.Http;
 using System.Text.Json;
 using LiveClaude.Core.Config;
 using LiveClaude.Core.Updates;
 
 namespace LiveClaude.Cli.Cli.Commands;
+
+public sealed record DownloadedUpdate(
+    AvailableUpdate Update,
+    InstallKind Kind,
+    string PackagePath,
+    string ExePath,
+    string LogPath);
 
 /// <summary>
 /// Shared self-update check and installer command for both LiveClaude.Cli and LiveClaude.TgCli.
@@ -159,13 +167,13 @@ public static class UpdateCommands
         return 0;
     }
 
-    public static async Task<bool> InstallFromTuiAsync(AvailableUpdate update, Action<string> onStatus, CancellationToken ct)
+    public static async Task<DownloadedUpdate?> DownloadForTuiAsync(AvailableUpdate update, Action<string> onStatus, CancellationToken ct)
     {
         var kind = InstallKindDetector.Detect();
         if (kind == InstallKind.None || update.Package is null)
         {
             onStatus($"v{update.Version.ToString(3)} available — install manually from GitHub Releases.");
-            return false;
+            return null;
         }
 
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
@@ -179,8 +187,62 @@ public static class UpdateCommands
         var packagePath = await UpdateInstaller.DownloadAsync(http, update.Package, dir, progress, ct);
         var exe = Environment.ProcessPath ?? AppContext.BaseDirectory;
         var log = Path.Combine(ConfigStore.LogDirectory, $"update-{update.Version.ToString(3)}.log");
+        onStatus($"Preparing installer for v{update.Version.ToString(3)}…");
+        return new DownloadedUpdate(update, kind, packagePath, exe, log);
+    }
+
+    /// <summary>
+    /// Applies a previously downloaded update AFTER the TUI has stopped and restored the terminal.
+    /// On Linux, applies the tarball synchronously and restarts the TUI in the foreground so the new
+    /// process owns the controlling TTY cleanly (never competing with the parent shell via nohup &amp;).
+    /// </summary>
+    public static int FinishTuiUpdateAfterExit(DownloadedUpdate downloaded, string[] relaunchArgs)
+    {
+        var version = downloaded.Update.Version.ToString(3);
+
+        if (downloaded.Kind == InstallKind.LinuxTarball)
+        {
+            // Ensure mouse tracking and bracketed paste are disabled before running the installer.
+            Console.Write("\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2004l");
+            Console.Out.Flush();
+
+            Console.WriteLine($"Installing LiveClaude v{version}...");
+            var ok = UpdateInstaller.ApplyLinuxAndWait(downloaded.PackagePath, AppContext.BaseDirectory, downloaded.LogPath);
+            if (!ok)
+            {
+                CliOutput.Error($"Update to v{version} failed. See log: {downloaded.LogPath}");
+                return 1;
+            }
+
+            Console.WriteLine($"Updated to LiveClaude v{version}. Restarting...");
+            var psi = new ProcessStartInfo
+            {
+                FileName = downloaded.ExePath,
+                UseShellExecute = false,
+            };
+            foreach (var arg in relaunchArgs)
+                psi.ArgumentList.Add(arg);
+
+            using var child = Process.Start(psi);
+            if (child is null)
+                return 0;
+
+            child.WaitForExit();
+            return child.ExitCode;
+        }
+
+        UpdateInstaller.Launch(downloaded.Kind, downloaded.PackagePath, AppContext.BaseDirectory, downloaded.ExePath, Environment.ProcessId, downloaded.LogPath);
+        return 0;
+    }
+
+    public static async Task<bool> InstallFromTuiAsync(AvailableUpdate update, Action<string> onStatus, CancellationToken ct)
+    {
+        var downloaded = await DownloadForTuiAsync(update, onStatus, ct);
+        if (downloaded is null)
+            return false;
+
         onStatus($"Launching installer for v{update.Version.ToString(3)}…");
-        UpdateInstaller.Launch(kind, packagePath, AppContext.BaseDirectory, exe, Environment.ProcessId, log);
+        UpdateInstaller.Launch(downloaded.Kind, downloaded.PackagePath, AppContext.BaseDirectory, downloaded.ExePath, Environment.ProcessId, downloaded.LogPath);
         return true;
     }
 
