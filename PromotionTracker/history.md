@@ -279,3 +279,35 @@ Summary row **#17** added.
 - **AlternativeTo (new channel — pending review):** https://alternativeto.net/software/liveclaude/about/
 - **Pending / Rate-limited / Blocked:**
   - Reddit (`r/ClaudeAI` megathread, `r/dotnet`, `r/opensource`, `r/macapps`): hit Reddit 19-minute rate-limit cooldown after `r/ClaudeCode` post (ready in `campaigns/2026-11-14-v2.2.8-wave.md`).
+
+---
+
+### Entry 13 — 2026-12-30T11:46:00Z (@LeandroCannizzaro)
+
+## Wave 4 (v2.3.18) — Release Announcement, Social, Technical Article & Reddit
+
+- **Campaign draft:** `PromotionTracker/campaigns/2026-12-30-v2.3.18-wave.md`
+- **GitHub Discussions #9:** https://github.com/LeandroCannizzaro/LiveClaude/discussions/9#discussioncomment-20908492
+- **Bluesky:** https://bsky.app/profile/venerandissimus.bsky.social/post/3n5v3asldss25
+- **Mastodon:** https://mastodon.social/@venerandissimus/117875069145843821
+- **X (Twitter):** https://x.com/Venerando/status/2138238008419574264
+- **LinkedIn:** https://www.linkedin.com/feed/update/urn:li:activity:7544004014007427072/
+- **Dev.to:** https://dev.to/leandrocannizzaro/one-c-supervisor-for-4-ai-coding-agents-adding-two-native-tuis-and-auto-workspace-trust-3glh
+- **Hacker News:** https://news.ycombinator.com/item?id=51117670
+- **Reddit `r/ClaudeCode` Weekly Showcase:** https://www.reddit.com/r/ClaudeCode/comments/1yvjgtd/weekly_showcase_thread_what_are_you_building_with/19uwgvb9dvvr9/
+- **Reddit `r/ClaudeAI` Showcase megathread:** https://www.reddit.com/r/ClaudeAI/comments/1ys5bg5/show_us_what_youve_created_with_claude/19uwm6e7ke1r7/
+- **Reddit `r/dotnet` (dual TUIs technical post):** https://www.reddit.com/r/dotnet/comments/1yxalr0/shipping_two_native_c_tuis_custom_ansi_singlefile/
+- **GitHub Awesome Lists (new PRs):**
+  - `wsxiaoys/awesome-ai-coding`: https://github.com/wsxiaoys/awesome-ai-coding/pull/209
+  - `jqueryscript/awesome-claude-code`: https://github.com/jqueryscript/awesome-claude-code/pull/1327
+  - `serhii-londar/open-source-mac-os-apps`: https://github.com/serhii-londar/open-source-mac-os-apps/pull/3401
+  - (`agarrharr/awesome-cli-apps` skipped — repository is archived.)
+- **Peerlist Scroll:** https://peerlist.io/scroll/post/ACTHGNQMBMLGQORK618KOALJMD7LQ6
+- **Hashnode (canonical -> Dev.to):** https://leandrocannizzaro.hashnode.dev/one-c-supervisor-for-4-ai-coding-agents-adding-two-native-tuis-and-auto-workspace-trust-liveclaude-v2-3-18
+- **Daily.dev (new channel):** https://daily.dev/posts/dhayv8n8x
+- **Threads (new channel):** https://www.threads.com/@leandrocannizzaro/post/Dhk27VjpRvV
+- **DevHunt (new channel):** https://devhunt.org/tool/liveclaude
+- **Pending manual step / Skipped:**
+  - **Medium:** draft imported with Canonical URL set to Dev.to (`https://medium.com/p/a0a010450e9c/edit`); automated Publish blocked by Cloudflare 403 — ready for manual 1-click Publish.
+  - **SourceForge:** blocked by Phone Verification Required on project registration (`https://sourceforge.net/p/register`).
+  - **Reddit `r/commandline`:** intentionally skipped — Rule 6 explicitly bans generative AI / LLM-related projects.

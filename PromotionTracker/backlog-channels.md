@@ -7,15 +7,15 @@ Canonical links to include in every post:
 
 | # | Channel | URL | Angle / Format | Status |
 |---|---------|-----|----------------|--------|
-| 1 | Daily.dev | https://app.daily.dev | Submit the Dev.to technical article on dual `.NET 10` / `.NET 8` macOS builds | Planned |
-| 2 | Medium / Substack | https://medium.com / https://substack.com | Republish the Dev.to technical article with canonical URL set to Dev.to | Planned |
-| 3 | Threads | https://www.threads.net | Short launch card with `docs/assets/dashboard.png` + Manual & GitHub links | Planned |
-| 4 | SourceForge | https://sourceforge.net | Open-source MIT project listing with Windows/Linux/macOS download links | Planned |
+| 1 | Daily.dev | https://daily.dev/posts/dhayv8n8x | Submit the Dev.to technical article | Published (2026-12-30) |
+| 2 | Medium / Substack | https://medium.com/p/a0a010450e9c/edit | Republish the Dev.to technical article with canonical URL set to Dev.to | Draft ready (manual Publish — Cloudflare 403) |
+| 3 | Threads | https://www.threads.com/@leandrocannizzaro/post/Dhk27VjpRvV | Short launch card + Manual link | Published (2026-12-30) |
+| 4 | SourceForge | https://sourceforge.net | Open-source MIT project listing | Blocked (phone verification required) |
 | 5 | Uneed / Microlaunch | https://www.uneed.best / https://microlaunch.net | Indie / open-source dev tool launch submission | Planned |
-| 6 | DevHunt | https://devhunt.org | Developer-focused launch page for LiveClaude | Planned |
+| 6 | DevHunt | https://devhunt.org/tool/liveclaude | Developer-focused launch page for LiveClaude | Submitted (2026-12-30) |
 | 7 | Reddit `r/selfhosted` & `r/homelab` | https://www.reddit.com/r/selfhosted/ / https://www.reddit.com/r/homelab/ | Angle: always-on home server / mini-PC hosting Claude Code Remote Control & Cursor My Machines without keeping terminal windows open | Planned |
-| 8 | Reddit `r/SideProject` & `r/commandline` | https://www.reddit.com/r/SideProject/ / https://www.reddit.com/r/commandline/ | Technical showcase of OS supervisor + C# ConPTY/pty embedded terminal | Planned |
-| 9 | GitHub Awesome Lists (Desktop / CLI / macOS) | e.g. `serhii-londar/open-source-mac-os-apps`, `agarrharr/awesome-cli-apps` | Verify `CONTRIBUTING.md` rules first, then open clean 1-line PRs via `gh` | Planned |
+| 8 | Reddit `r/SideProject` (skip `r/commandline` — Rule 6 bans generative AI projects) | https://www.reddit.com/r/SideProject/ | Technical showcase of OS supervisor + C# ConPTY/pty embedded terminal & dual TUIs | Planned |
+| 9 | GitHub Awesome Lists (Desktop / CLI / macOS / AI) | `serhii-londar/open-source-mac-os-apps` (PR #3401), `jqueryscript/awesome-claude-code` (PR #1327), `wsxiaoys/awesome-ai-coding` (PR #209); `agarrharr/awesome-cli-apps` archived | Clean 1-entry PRs with author disclosure | PRs open (2026-12-30) |
 | 10 | Discord Communities (.NET / Avalonia / Cursor) | Community `#showcase` channels | One respectful showcase post per server with `dashboard.png` and author disclosure | Planned |
 
 ---
