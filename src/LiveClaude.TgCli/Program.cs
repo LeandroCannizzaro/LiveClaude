@@ -32,7 +32,7 @@ public static class Program
         if (args.HasFlag("version") || args.HasFlag("v") || command == "version")
         {
             var version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "2.3.7";
-            Console.WriteLine($"LiveClaude.TgCli v{version} ({PlatformLoader.Current.DisplayName}, Terminal.Gui)");
+            Console.WriteLine($"LiveClaude.TgCli v{version} ({PlatformLoader.Current.DisplayName})");
             return 0;
         }
 
@@ -138,10 +138,10 @@ public static class Program
     private static int PrintHelp()
     {
         Console.WriteLine("""
-            LiveClaude Terminal.Gui CLI & Interactive TUI
+            LiveClaude CLI & Interactive TUI
 
             Usage:
-              LiveClaude.TgCli [tui] [--in-process]              Launch Terminal.Gui interactive TUI
+              LiveClaude.TgCli [tui] [--in-process]              Launch interactive TUI
               LiveClaude.TgCli <command> [subcommand] [options]  Run a CLI command
 
             Global options:

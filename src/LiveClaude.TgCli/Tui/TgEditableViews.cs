@@ -73,9 +73,11 @@ internal static class TgEditableViews
 
         var lblName = new Label { X = 0, Y = 0, Width = 18, Text = "Name:" };
         var txtName = new TextField { X = 18, Y = 0, Width = Dim.Fill(1) };
+        TgClipboard.BindExtraPasteKeys(txtName);
 
         var lblDir = new Label { X = 0, Y = 1, Width = 18, Text = "Directory:" };
-        var txtDir = new TextField { X = 18, Y = 1, Width = Dim.Fill(1) };
+        var btnBrowseDir = new Button { X = Pos.AnchorEnd() - 1, Y = 1, Text = "Browse..." };
+        var txtDir = new PathTextField { X = 18, Y = 1, Width = Dim.Fill(15) };
 
         var products = ProductHost.All;
         var productIds = products.Select(p => p.Id).ToArray();
@@ -152,9 +154,9 @@ internal static class TgEditableViews
         var chkCurDebug = new CheckBox { X = 14, Y = 0, Text = "Debug" };
         var chkCurLogin = new CheckBox { X = 26, Y = 0, Text = "Run Login in Terminal" };
         var lblCurKey = new Label { X = 0, Y = 1, Width = 18, Text = "API Key Path:" };
-        var txtCurKey = new TextField { X = 18, Y = 1, Width = Dim.Fill(1) };
+        var txtCurKey = new PathTextField { X = 18, Y = 1, Width = Dim.Fill(1) };
         var lblCurTok = new Label { X = 0, Y = 2, Width = 18, Text = "Auth Token File:" };
-        var txtCurTok = new TextField { X = 18, Y = 2, Width = Dim.Fill(1) };
+        var txtCurTok = new PathTextField { X = 18, Y = 2, Width = Dim.Fill(1) };
         cursorPanel.Add(chkCurVerbose, chkCurDebug, chkCurLogin, lblCurKey, txtCurKey, lblCurTok, txtCurTok);
 
         // --- Codex-specific panel ---
@@ -167,8 +169,9 @@ internal static class TgEditableViews
 
         var lblExtra = new Label { X = 0, Y = 12, Width = 18, Text = "Extra Args:" };
         var txtExtra = new TextField { X = 18, Y = 12, Width = Dim.Fill(1) };
+        TgClipboard.BindExtraPasteKeys(txtExtra);
 
-        form.Add(lblName, txtName, lblDir, txtDir, lblProduct, selProduct, chkEnabled, chkAutoStart,
+        form.Add(lblName, txtName, lblDir, txtDir, btnBrowseDir, lblProduct, selProduct, chkEnabled, chkAutoStart,
                  claudePanel, agPanel, cursorPanel, codexPanel, lblExtra, txtExtra);
 
         var btnSave = new Button { X = Pos.Right(leftFrame) + 1, Y = Pos.AnchorEnd(1), Text = "Save" };
@@ -265,6 +268,15 @@ internal static class TgEditableViews
 
         txtName.TextChanged += (_, _) => SyncAndPreview(() => draft.Name = txtName.Text ?? "");
         txtDir.TextChanged += (_, _) => SyncAndPreview(() => draft.Directory = txtDir.Text ?? "");
+        btnBrowseDir.Accepting += (_, _) =>
+        {
+            var chosen = ShowDirectoryPickerDialog(app, txtDir.Text, state.Config.Theme.PresetName);
+            if (!string.IsNullOrWhiteSpace(chosen))
+            {
+                txtDir.Text = chosen;
+                SyncAndPreview(() => draft.Directory = chosen);
+            }
+        };
         selProduct.ValueChanged += (_, e) => SyncAndPreview(() =>
         {
             if (e.NewValue is { } idx && idx >= 0 && idx < productIds.Length)
@@ -446,7 +458,7 @@ internal static class TgEditableViews
                 Labels = cliSources.Select(s => s.ToString()).ToArray()
             };
             var lblPath = new Label { X = 1, Y = py + 1, Width = 20, Text = "  Custom Path:" };
-            var txtPath = new TextField { X = 21, Y = py + 1, Width = Dim.Fill(2) };
+            var txtPath = new PathTextField { X = 21, Y = py + 1, Width = Dim.Fill(2) };
             var lblRes = new Label { X = 1, Y = py + 2, Width = Dim.Fill(2), Text = "  Resolved: -" };
             productsView.Add(lbl, sel, lblPath, txtPath, lblRes);
             productControls.Add((prod, sel, txtPath, lblRes));
@@ -586,6 +598,33 @@ internal static class TgEditableViews
         var txt = new TextField { X = fieldX, Y = row, Width = width };
         parent.Add(lbl, txt);
         return txt;
+    }
+
+    private static string? ShowDirectoryPickerDialog(IApplication app, string? initialDirectory, string? themePreset)
+    {
+        var startDir = !string.IsNullOrWhiteSpace(initialDirectory) && Directory.Exists(initialDirectory)
+            ? initialDirectory
+            : Environment.CurrentDirectory;
+
+        using var dlg = new OpenDialog
+        {
+            Title = "Select Directory",
+            OpenMode = OpenMode.Directory,
+            AllowsMultipleSelection = false,
+            MustExist = true,
+            Path = startDir
+        };
+        TgTheme.Apply(dlg, themePreset);
+        app.Run(dlg);
+
+        if (dlg.Canceled)
+            return null;
+
+        var selected = dlg.Path;
+        if (string.IsNullOrWhiteSpace(selected))
+            selected = dlg.FilePaths?.FirstOrDefault();
+
+        return string.IsNullOrWhiteSpace(selected) ? null : selected;
     }
 
     private static int? ShowChoiceDialog(IApplication app, string title, string[] options, int currentIndex)

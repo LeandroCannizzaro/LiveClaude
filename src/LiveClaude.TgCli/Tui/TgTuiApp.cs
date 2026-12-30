@@ -27,11 +27,12 @@ public static class TgTuiApp
 
         using var app = Application.Create();
         app.Init();
+        TgClipboard.Install(app);
         TgTheme.ConfigureSafeGlyphs();
 
         var win = new Window
         {
-            Title = "LiveClaude (Terminal.Gui)",
+            Title = "LiveClaude",
             X = 0,
             Y = 0,
             Width = Dim.Fill(),

@@ -1,5 +1,6 @@
 using LiveClaude.Cli.Cli;
 using LiveClaude.Cli.Tui;
+using LiveClaude.TgCli.Tui;
 using Xunit;
 
 namespace LiveClaude.Tests;
@@ -80,5 +81,28 @@ public sealed class CliAndTuiTests
         var lines = ConfirmModal.Wrap("alpha beta gamma delta epsilon", 12);
         Assert.True(lines.Count >= 3);
         Assert.All(lines, l => Assert.True(l.Length <= 12));
+    }
+
+    [Theory]
+    [InlineData("\"/home/user/my project\"", "/home/user/my project")]
+    [InlineData("'/home/user/my project'", "/home/user/my project")]
+    [InlineData("\"C:\\Users\\cl\\My Repo\"\r\n", "C:\\Users\\cl\\My Repo")]
+    [InlineData("  /var/log/app  \n", "/var/log/app")]
+    [InlineData("copy\n/home/user/work", "/home/user/work")]
+    [InlineData("cut\r\n/home/user/work", "/home/user/work")]
+    [InlineData("", "")]
+    [InlineData("   \r\n  ", "")]
+    public void NormalizePastedPathHandlesQuotesNewlinesAndFileManagerFormats(string raw, string expected)
+    {
+        Assert.Equal(expected, TgClipboard.NormalizePastedPath(raw));
+    }
+
+    [Fact]
+    public void NormalizePastedPathDecodesFileUri()
+    {
+        var normalized = TgClipboard.NormalizePastedPath("copy\nfile:///home/user/My%20Project\n");
+        Assert.EndsWith("My Project", normalized);
+        Assert.DoesNotContain("file://", normalized, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("%20", normalized, StringComparison.Ordinal);
     }
 }

@@ -47,6 +47,16 @@
     <h1>Release Notes</h1>
     <p class="meta">Published releases of LiveClaude.</p>
 
+    <section id="v2.3.19" class="card">
+      <h2>v2.3.19</h2>
+      <div class="meta">TUI clipboard paste fix, directory browser dialog &amp; cleaner title</div>
+      <ul>
+        <li><strong>Cross-platform clipboard paste:</strong> added <code>TgClipboard</code> and <code>PathTextField</code> in <code>LiveClaude.TgCli</code> with Wayland (<code>wl-clipboard</code>), X11 (<code>xclip</code>/<code>xsel</code>), Ubuntu GTK/Tk fallback, Windows <code>CF_HDROP</code> folder paste, and automatic cleanup of quotes and <code>file://</code> URIs copied from file managers.</li>
+        <li><strong>Directory browser dialog:</strong> added a <code>Browse...</code> button next to the Session <code>Directory</code> field in <code>LiveClaude.TgCli</code> to navigate and pick directories in a modal dialog.</li>
+        <li><strong>Cleaner branding:</strong> removed <code>(Terminal.Gui)</code> from the TUI window title, <code>--version</code>, and <code>--help</code> output.</li>
+      </ul>
+    </section>
+
     <section id="v2.3.18" class="card">
       <h2>v2.3.18</h2>
       <div class="meta">Automatic workspace trust across all UIs &amp; Linux systemd system-unit IPC fix</div>

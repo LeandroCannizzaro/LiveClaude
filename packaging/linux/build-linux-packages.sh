@@ -108,6 +108,7 @@ Section: devel
 Priority: optional
 Architecture: $ARCH_DEB
 Maintainer: Leandro Cannizzaro <noreply@github.com>
+Recommends: wl-clipboard | xclip | xsel
 Installed-Size: $SIZE
 Homepage: https://github.com/LeandroCannizzaro/LiveClaude
 Description: Supervisor for Claude Code Remote Control servers

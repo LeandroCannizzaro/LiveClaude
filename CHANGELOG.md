@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.19] - 2026-12-30
+
+### Added
+
+- Add a `Browse...` directory picker dialog (`OpenDialog` in directory mode) next to the Session `Directory` field in `LiveClaude.TgCli`.
+- Add cross-platform OS clipboard integration (`TgClipboard`) supporting Wayland (`wl-paste`/`wl-copy`), X11 (`xclip`/`xsel`), Python GTK/Tk fallback on stock Ubuntu desktops, and Windows `CF_HDROP` folder copies, plus path normalization (`PathTextField`) for quotes, `file://` URIs, and GTK file manager paste formats.
+
+### Changed
+
+- Remove `Terminal.Gui` from the `LiveClaude.TgCli` window title, `--version`, and `--help` output.
+- Add `Recommends: wl-clipboard | xclip | xsel` to the Linux `.deb` package control file.
+
 ## [2.3.18] - 2026-12-30
 
 ### Added
