@@ -7,7 +7,7 @@
     <StackPanel Grid.Row="0">
       <TextBlock Text="Environments on your account" Classes="heading" />
       <TextBlock Classes="subheading"
-                 Text="Every remote-control process registers a bridge environment, and it stays registered after the process is gone â€” that is why the picker in Claude Desktop shows the same project several times, one live and the rest dead. Delete the leftovers here. LiveClaude never selects an environment that a running server is using." />
+                 Text="Every remote-control process registers a bridge environment, and it stays registered after the process is gone — that is why the picker in Claude Desktop shows the same project several times, one live and the rest dead. Delete the leftovers here. LiveClaude never selects an environment that a running server is using." />
     </StackPanel>
 
     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
@@ -34,7 +34,7 @@
                    Foreground="{DynamicResource DangerBrush}" Margin="0,0,0,6" />
         <TextBlock Text="{Binding FailureSummary}" Classes="mono" TextWrapping="Wrap"
                    Foreground="{DynamicResource TextBrush}" />
-        <Button Content="Sign inâ€¦" Classes="primary" Margin="0,12,0,0" HorizontalAlignment="Left"
+        <Button Content="Sign in…" Classes="primary" Margin="0,12,0,0" HorizontalAlignment="Left"
                 IsVisible="{Binding NeedsSignIn}"
                 Command="{Binding SignInCommand}" />
       </StackPanel>

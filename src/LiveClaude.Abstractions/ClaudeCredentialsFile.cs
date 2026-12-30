@@ -14,10 +14,20 @@ namespace LiveClaude.Abstractions;
 public static class ClaudeCredentialsFile
 {
     /// <summary>The usual location on any platform that stores credentials in a file.</summary>
-    public static string DefaultPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        ".claude",
-        ".credentials.json");
+    public static string DefaultPath
+    {
+        get
+        {
+            var configDir = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+            if (!string.IsNullOrWhiteSpace(configDir))
+                return Path.Combine(configDir, ".credentials.json");
+
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".claude",
+                ".credentials.json");
+        }
+    }
 
     /// <summary>Returns the stored credentials, or null when there are none to read.</summary>
     public static ClaudeCredentials? Read(string? path = null)
@@ -29,7 +39,23 @@ public static class ClaudeCredentialsFile
             if (!File.Exists(path))
                 return null;
 
-            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            return ParseJson(File.ReadAllText(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Parses a Claude credentials JSON document (from a file or OS keyring).</summary>
+    public static ClaudeCredentials? ParseJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return null;
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
             if (!document.RootElement.TryGetProperty("claudeAiOauth", out var oauth))
                 return null;
 
@@ -44,7 +70,7 @@ public static class ClaudeCredentialsFile
 
             return new ClaudeCredentials(accessToken, expiresAt, subscription);
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        catch (JsonException)
         {
             return null;
         }

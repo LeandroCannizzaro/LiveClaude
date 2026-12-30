@@ -47,6 +47,15 @@
     <h1>Release Notes</h1>
     <p class="meta">Published releases of LiveClaude.</p>
 
+    <section id="v2.3.17" class="card">
+      <h2>v2.3.17</h2>
+      <div class="meta">Linux Claude Code keyring credential discovery &amp; Environments encoding fix</div>
+      <ul>
+        <li><strong>Linux credential discovery:</strong> added <code>LinuxClaudeDiscovery</code> to read Claude Code OAuth credentials from <code>$CLAUDE_CONFIG_DIR</code>, <code>$XDG_CONFIG_HOME/claude/.credentials.json</code>, and the Linux Secret Service keyring via <code>secret-tool</code> (GNOME Keyring / KWallet).</li>
+        <li><strong>UI encoding fix:</strong> fixed UTF-8 characters in <code>EnvironmentsView.axaml</code>.</li>
+      </ul>
+    </section>
+
     <section id="v2.3.16" class="card">
       <h2>v2.3.16</h2>
       <div class="meta">LiveClaude.TgCli focus, live themes, hover contrast &amp; full product editors</div>

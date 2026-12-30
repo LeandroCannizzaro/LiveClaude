@@ -277,7 +277,7 @@
           <li><strong>Fedora / RHEL / openSUSE (<code>.rpm</code>):</strong> download <code>liveclaude-&lt;version&gt;-1.x86_64.rpm</code> (or <code>.aarch64.rpm</code>) and run <code>sudo dnf install ./liveclaude-*.rpm</code>.</li>
           <li><strong>Other distros:</strong> extract <code>LiveClaude-&lt;version&gt;-linux-x64.tar.gz</code> (or <code>-linux-arm64.tar.gz</code>).</li>
         </ul>
-        <p>Packages install to <code>/opt/liveclaude</code> and register desktop entries for <code>LiveClaude</code>.</p>
+        <p>Packages install to <code>/opt/liveclaude</code> and register desktop entries for <code>LiveClaude</code>. On Linux desktops where Claude Code stores credentials in GNOME Keyring / KWallet, LiveClaude automatically reads them via <code>secret-tool</code> (<code>libsecret-tools</code>) as well as <code>~/.claude/.credentials.json</code>.</p>
       </div>
 
       <div id="inst-mac" class="panel" role="tabpanel" hidden>

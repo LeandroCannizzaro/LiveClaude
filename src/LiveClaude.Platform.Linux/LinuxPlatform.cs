@@ -44,7 +44,7 @@ public sealed class LinuxPlatform : IPlatform
 
     public IAutostartProvider? SystemAutostart { get; }
 
-    public IClaudeDiscovery Claude { get; } = new PosixClaudeDiscovery();
+    public IClaudeDiscovery Claude { get; } = new LinuxClaudeDiscovery();
 
     public IShellIntegration Shell { get; } = new LinuxShellIntegration();
 
@@ -122,5 +122,82 @@ public sealed class LinuxShellIntegration : IShellIntegration
             UseShellExecute = false,
             CreateNoWindow = true
         });
+    }
+}
+
+/// <summary>
+/// Linux credential lookup: checks <c>~/.claude/.credentials.json</c> (and <c>CLAUDE_CONFIG_DIR</c> /
+/// <c>XDG_CONFIG_HOME</c>) first, then falls back to the desktop Secret Service keyring via
+/// <c>secret-tool</c> (GNOME Keyring / KWallet), which Claude Code uses on Linux desktops when available.
+/// </summary>
+public sealed class LinuxClaudeDiscovery : PosixClaudeDiscovery
+{
+    private const string KeyringService = "Claude Code-credentials";
+
+    public override string CredentialSourceDescription => "~/.claude/.credentials.json (or Linux Secret Service keyring)";
+
+    public override ClaudeCredentials? LoadCredentials() =>
+        ClaudeCredentialsFile.Read()
+        ?? ReadFromXdgConfig()
+        ?? ReadFromSecretTool();
+
+    private static ClaudeCredentials? ReadFromXdgConfig()
+    {
+        var xdg = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        if (string.IsNullOrWhiteSpace(xdg))
+            xdg = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
+
+        return ClaudeCredentialsFile.Read(Path.Combine(xdg, "claude", ".credentials.json"));
+    }
+
+    private static ClaudeCredentials? ReadFromSecretTool()
+    {
+        var user = Environment.UserName;
+        string[][] queries =
+        [
+            ["lookup", "service", KeyringService],
+            ["lookup", "service", KeyringService, "username", user],
+            ["lookup", "service", KeyringService, "account", user],
+            ["lookup", "application", "Claude Code"],
+        ];
+
+        foreach (var args in queries)
+        {
+            var json = TryRunSecretTool(args);
+            if (ClaudeCredentialsFile.ParseJson(json) is { } creds)
+                return creds;
+        }
+
+        return null;
+    }
+
+    private static string? TryRunSecretTool(string[] args)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("secret-tool")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            foreach (var arg in args)
+                psi.ArgumentList.Add(arg);
+
+            using var process = Process.Start(psi);
+            if (process is null)
+                return null;
+
+            var output = process.StandardOutput.ReadToEnd();
+            if (!process.WaitForExit(3000) || process.ExitCode != 0 || string.IsNullOrWhiteSpace(output))
+                return null;
+
+            return output;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            return null;
+        }
     }
 }

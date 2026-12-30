@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.17] - 2026-12-30
+
+### Fixed
+
+- Add `LinuxClaudeDiscovery` supporting `$CLAUDE_CONFIG_DIR`, `$XDG_CONFIG_HOME/claude/.credentials.json`, and Linux Secret Service keyring (`secret-tool`, e.g. GNOME Keyring / KWallet) so `Environments` detects Claude Code sign-in on Linux desktops.
+- Fix UTF-8 mojibake in `EnvironmentsView.axaml` (`gone —`, `Sign in…`).
+
 ## [2.3.16] - 2026-12-30
 
 ### Fixed
