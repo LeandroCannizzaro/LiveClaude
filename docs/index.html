@@ -163,7 +163,7 @@
         If you close the terminal, hit a transient crash, sign out, or reboot your machine, your remote session disappears.
         <strong>LiveClaude</strong> turns those CLI servers into managed background infrastructure.
       </p>
-      <p>LiveClaude is split into two cooperating components:</p>
+      <p>LiveClaude is split into three cooperating components:</p>
       <ul>
         <li>
           <strong>The Supervisor (<code>LiveClaude.Service</code>):</strong> a headless background daemon that reads
@@ -172,9 +172,16 @@
           and exposes a local IPC endpoint (named pipe on Windows, Unix domain socket on Linux/macOS).
         </li>
         <li>
-          <strong>The Desktop App (<code>LiveClaude</code>):</strong> an Avalonia desktop UI that connects to the running
-          supervisor (or starts an in-process/attached supervisor when needed) so you can manage sessions, attach an interactive
-          terminal, inspect rolling logs, clean up stale Claude bridge environments, configure themes, and install OS autostart hosts.
+          <strong>The Desktop App (<code>LiveClaude</code>):</strong> an Avalonia desktop UI (with an immediate startup About splash
+          and initialization progress bar) that connects to the running supervisor (or starts an in-process/attached supervisor when needed)
+          so you can manage sessions, attach an interactive terminal, inspect rolling logs, clean up stale Claude bridge environments,
+          configure themes, and install OS autostart hosts.
+        </li>
+        <li>
+          <strong>The Terminal Clients (<code>LiveClaude.Cli</code> &amp; <code>LiveClaude.TgCli</code>):</strong> two cross-platform
+          CLI/TUI executables sharing the same supervisor IPC and non-interactive commands — <code>LiveClaude.Cli</code> for a
+          zero-dependency event-driven TUI, and <code>LiveClaude.TgCli</code> for a <code>Terminal.Gui</code> v2 TUI with native mouse
+          support, live high-contrast themes, and editable forms.
         </li>
       </ul>
       <div class="tip">
@@ -536,7 +543,8 @@
       <div class="eyebrow">Upgrades</div>
       <h2>14. In-App Auto-Updater</h2>
       <p>
-        On startup (and whenever you click <b>Check for updates</b> in the top bar), LiveClaude fetches
+        On startup (and whenever you click <b>Check for updates</b> in the desktop top bar, run <code>update [--check]</code> in either CLI,
+        or press <code>u</code> in <code>LiveClaude.Cli</code> / <code>F9</code> in <code>LiveClaude.TgCli</code>), LiveClaude fetches
         <code>update.json</code> from the latest GitHub Release and compares semantic versions:
       </p>
       <ol>
@@ -606,6 +614,10 @@
       <details>
         <summary>Can I disable Anthropic API calls completely?</summary>
         <p>Yes. Uncheck <b>Track which environment each Claude server registers</b> under <b>Settings → Products → Claude Code</b> and save settings.</p>
+      </details>
+      <details>
+        <summary>Where are desktop and CLI crash/diagnostic logs stored?</summary>
+        <p>Desktop unhandled exceptions are written to <code>%LocalAppData%\LiveClaude\app-errors.log</code> (Windows) / the user local data folder. Supervisor and instance logs live in the logs folder shown under <b>Settings → General</b> (e.g. <code>%ProgramData%\LiveClaude\logs\</code> on Windows, including <code>supervisor.log</code> and <code>tgcli.log</code>).</p>
       </details>
     </article>
 
